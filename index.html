@@ -671,6 +671,7 @@ async function connect() {
       await connectDevice(dev);
       return;
     } catch (e) {
+      if (e && e.layout) return failConnect(e);
       try { dev.gatt.disconnect(); } catch (e2) { /* ignore */ }
       // stale grant or out of range: fall through and let the user pick
     }
@@ -688,11 +689,12 @@ async function connect() {
 }
 
 function failConnect(err) {
+  userDisconnect = true;         // a failed attempt must not start the retry loop
+  try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch (e) { /* ignore */ }
   connected = false;
   setPill('', 'Offline');
   setLive(friendlyError(err), 'err');
-  setConnButton('Connect', true);
-  try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch (e) { /* ignore */ }
+  setConnButton(err && err.layout ? 'Retry' : 'Connect', true);
   renderState();
 }
 
@@ -720,32 +722,45 @@ async function connectDevice(dev) {
     finishCommand(code === 0 ? 'ok' : 'warn', RESULTS[code] || ('Result ' + code));
   };
 
-  info = null;
-  cmdChr = await gattRetry(() => svc.getCharacteristic(CMD));
-  // The board has no RTC: give it the time so this boot gets a wall-clock anchor.
-  const nowS = Math.floor(Date.now() / 1000);
-  await gattRetry(() => cmdChr.writeValue(new Uint8Array([CMD_SET_TIME, nowS & 255, (nowS >> 8) & 255,
-                                                         (nowS >> 16) & 255, (nowS >>> 24) & 255])));
-  infoChr = await gattRetry(() => svc.getCharacteristic(INFO));
-  await refreshInfo();
+  // Read everything first and check its shape before writing anything: a phone
+  // with a stale attribute cache would otherwise read and write the wrong
+  // characteristics.
+  const read = async uuid => {
+    const c = await gattRetry(() => svc.getCharacteristic(uuid));
+    return [c, await gattRetry(() => c.readValue())];
+  };
+  const [iChr, iv] = await read(INFO);
+  const [cChr, cv] = await read(CONFIG);
+  const [, bv] = await read(BOOTS);
+  const [, pv] = await read(POWER);
+  const [, dv] = await read(HISTORY);
+  const st0 = await gattRetry(() => statusChr.readValue());
+  const okLog = v => v.byteLength >= 2 && v.getUint8(1) === 2 && v.byteLength === 2 + v.getUint8(0) * 6;
+  if (iv.byteLength !== 14 || cv.byteLength !== 2 || st0.byteLength !== 2 || !okLog(pv) || !okLog(dv) ||
+      bv.byteLength < 2 || bv.getUint8(1) !== 1 || bv.byteLength !== 2 + bv.getUint8(0) * 10) {
+    throw new LayoutError();
+  }
 
-  const bootsChr = await gattRetry(() => svc.getCharacteristic(BOOTS));
-  const bv = await gattRetry(() => bootsChr.readValue());
+  infoChr = iChr;
+  info = null;
+  await refreshInfo();
+  configChr = cChr;
+  await readConfig();
   bootClock = new Map();
   for (let i = 0; i < bv.getUint8(0); i++) {
     const o = 2 + i * 10;
     bootClock.set(bv.getUint16(o, true), { epoch: bv.getUint32(o + 2, true), alive: bv.getUint32(o + 6, true) });
   }
-  const powerChr = await gattRetry(() => svc.getCharacteristic(POWER));
-  power = parseLog(await gattRetry(() => powerChr.readValue()));
-
-  configChr = await gattRetry(() => svc.getCharacteristic(CONFIG));
-  await readConfig();
-
-  const histChr = await gattRetry(() => svc.getCharacteristic(HISTORY));
-  const dv = await gattRetry(() => histChr.readValue());
-  if (dv.getUint8(1) !== 2) throw new Error('Unsupported firmware (history v' + dv.getUint8(1) + ') — flash fw 2.x');
+  power = parseLog(pv);
   events = parseLog(dv).reverse();
+
+  // The board has no RTC: give it the time so this boot gets a wall-clock anchor.
+  cmdChr = await gattRetry(() => svc.getCharacteristic(CMD));
+  const nowS = Math.floor(Date.now() / 1000);
+  await gattRetry(() => cmdChr.writeValue(new Uint8Array([CMD_SET_TIME, nowS & 255, (nowS >> 8) & 255,
+                                                         (nowS >> 16) & 255, (nowS >>> 24) & 255])));
+  refreshInfo();
+
   const evChr = await gattRetry(() => svc.getCharacteristic(EVENT));
   await gattRetry(() => evChr.startNotifications());
   evChr.oncharacteristicvaluechanged = e => {
@@ -769,7 +784,18 @@ async function connectDevice(dev) {
   startInfoTimer();
 }
 
+// The phone's cached attribute table does not match the firmware. Retrying
+// cannot fix that; the user has to make the phone rediscover.
+class LayoutError extends Error {
+  constructor() {
+    super('This phone has an outdated copy of the device layout. Reconnect once more; ' +
+          'if it keeps happening, forget "aorus-power" in Bluetooth settings and pair again.');
+    this.layout = true;
+  }
+}
+
 function friendlyError(err) {
+  if (err && err.layout) return err.message;
   const m = (err && err.message) || String(err);
   if (/cancel/i.test(m)) return 'Cancelled';
   if (/not found|no device|out of range|unreachable/i.test(m)) return 'Device not found — is it in range?';
@@ -778,6 +804,7 @@ function friendlyError(err) {
 }
 
 function onDisconnect() {
+  const wasConnected = connected;
   connected = false;
   cmdChr = configChr = infoChr = null;
   if (inflight) { inflight.classList.remove('busy'); inflight = null; }
@@ -785,6 +812,7 @@ function onDisconnect() {
   setConfigEnabled(false);
   renderState();
   if (userDisconnect) {
+    if (!wasConnected) return;   // a failed attempt already showed its error
     setPill('', 'Offline');
     setLive('Disconnected');
     setConnButton('Connect', true);
@@ -817,6 +845,7 @@ function scheduleReconnect() {
     try {
       await connectDevice(device);
     } catch (e) {
+      if (e && e.layout) return failConnect(e);
       try { device.gatt.disconnect(); } catch (e2) { /* ignore */ }
       scheduleReconnect();
     }
