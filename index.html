@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AORUS X7 Power (BLE)</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #121212; color: #eee; text-align: center; padding: 40px 20px; margin: 0; }
+  h1 { font-size: 1.5rem; margin-bottom: 16px; }
+  .badge { display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px;
+           background: #1f2937; font-weight: 600; font-size: 0.95rem; margin-bottom: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #6b7280; transition: all 0.2s; }
+  .dot.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+  .dot.off { background: #ef4444; }
+  .dot.pulse { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+  .dot.linked { background: #3b82f6; box-shadow: 0 0 10px #3b82f6; }
+  #meta { color: #6b7280; font-size: 0.8rem; margin-bottom: 24px; min-height: 1.2em; }
+  button { width: 100%; max-width: 280px; padding: 16px; margin: 8px 0; font-size: 1.05rem; font-weight: 600;
+           border: none; border-radius: 12px; cursor: pointer; color: #fff; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .pwr { background: #2563eb; }
+  .pwr:active:enabled { background: #1d4ed8; }
+  .alt { background: #374151; }
+  .alt:active:enabled { background: #1f2937; }
+  .hard { background: #dc2626; }
+  .hard:active:enabled { background: #b91c1c; }
+  .link { background: #0f766e; }
+  #status { margin-top: 20px; color: #9ca3af; min-height: 1.5em; }
+  #note { color: #6b7280; font-size: 0.75rem; max-width: 340px; margin: 24px auto 0; line-height: 1.4; }
+</style>
+</head>
+<body>
+  <h1>AORUS X7 v7 Power</h1>
+  <div class="badge"><span class="dot" id="dot"></span><span id="txt">Not connected</span></div>
+  <div id="meta"></div>
+
+  <button class="link" id="bConn">Connect</button><br>
+  <button class="pwr" id="bOn" disabled>Power On</button><br>
+  <button class="pwr" id="bOff" disabled>Graceful Off</button><br>
+  <button class="alt" id="bPress" disabled>Raw Press (0.5s)</button><br>
+  <button class="hard" id="bHard" disabled>Force Shutdown</button>
+
+  <div id="status">Ready</div>
+  <div id="note">
+    The OS asks for the device's BLE passkey the first time (and again only if
+    the bond is lost). Web Bluetooth needs Chrome/Edge (Android, Linux, macOS,
+    Windows) over HTTPS or localhost; on iOS use Bluefy. CLI:
+    <code>uv run --with bleak tools/aorus_ctl.py status</code>.
+  </div>
+
+<script>
+const SVC    = 'a0f50000-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const STATUS = 'a0f50001-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const RESULT = 'a0f50002-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const INFO   = 'a0f50003-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const CMD    = 'a0f50004-9b1f-4d5a-9d0e-6f2d0b1c0000';
+
+const NAMES = ['unknown', 'off', 'on', 'pulsing'];
+const LABEL = { off: ['off', 'POWER: OFF'], on: ['on', 'POWER: ON'],
+                pulsing: ['pulse', 'LED PULSING (sleep / PWM)'] };
+const RESULTS = ['OK', 'Busy: press in progress or cooling down', 'Already on',
+                 'Not on', 'State not known yet', 'Bad command', 'Refusing: laptop not on'];
+
+const $ = id => document.getElementById(id);
+let device = null, cmdChr = null, busy = false;
+
+function fmt(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + 'd ' : '') + h + 'h ' + m + 'm';
+}
+
+function render(state, press) {
+  const l = LABEL[NAMES[state]] || ['', 'UNKNOWN'];
+  $('dot').className = 'dot ' + l[0];
+  $('txt').textContent = l[1];
+  const dis = busy || press || !cmdChr;
+  $('bOn').disabled = dis || state === 2 || state === 0;
+  $('bOff').disabled = dis || state !== 2;
+  $('bPress').disabled = dis;
+  $('bHard').disabled = dis || !(state === 2 || state === 3);
+}
+
+async function connect() {
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SVC] }, { namePrefix: 'aorus-power' }],
+      optionalServices: [SVC],
+    });
+    device.addEventListener('gattserverdisconnected', () => {
+      cmdChr = null;
+      $('bConn').textContent = 'Connect';
+      $('dot').className = 'dot linked';
+      $('txt').textContent = 'Disconnected';
+      $('meta').textContent = '';
+      render(0, true);
+    });
+
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+
+    const status = await svc.getCharacteristic(STATUS);
+    await status.startNotifications();
+    status.addEventListener('characteristicvaluechanged', e => {
+      const v = e.target.value;
+      render(v.getUint8(0), v.getUint8(1) !== 0);
+    });
+
+    const result = await svc.getCharacteristic(RESULT);
+    await result.startNotifications();
+    result.addEventListener('characteristicvaluechanged', e => {
+      const code = e.target.value.getUint8(0);
+      $('status').textContent = RESULTS[code] || ('Result ' + code);
+      setTimeout(refreshInfo, 900);
+    });
+
+    cmdChr = await svc.getCharacteristic(CMD);
+    $('bConn').textContent = 'Reconnect';
+    $('status').textContent = 'Connected';
+    await refreshInfo();
+    try {
+      const st = await status.readValue();
+      render(st.getUint8(0), st.getUint8(1) !== 0);
+    } catch (e) {
+      $('status').textContent = 'Pair with the device passkey to read status';
+    }
+  } catch (e) {
+    $('status').textContent = 'Connection error: ' + (e.message || e) +
+      ' — if it is a pairing error, enter the device passkey';
+  }
+}
+
+async function refreshInfo() {
+  try {
+    const server = device && device.gatt.connected ? device.gatt : null;
+    if (!server) return;
+    const svc = await server.getPrimaryService(SVC);
+    const ch = await svc.getCharacteristic(INFO);
+    const v = await ch.readValue();
+    $('meta').textContent = 'up ' + fmt(v.getUint32(0, true));
+  } catch (e) { /* ignore */ }
+}
+
+async function send(cmd) {
+  if (!cmdChr) return;
+  busy = true;
+  try {
+    await cmdChr.writeValue(new Uint8Array([cmd]));
+  } catch (e) {
+    $('status').textContent = 'Write failed: ' + (e.message || e);
+  }
+  busy = false;
+  setTimeout(refreshInfo, 1200);
+}
+
+$('bConn').onclick = connect;
+$('bOn').onclick = () => send(1);
+$('bOff').onclick = () => send(2);
+$('bPress').onclick = () => send(0);
+$('bHard').onclick = () => {
+  if (confirm('Force hard shutdown (6s hold)?')) send(3);
+};
+
+setInterval(() => { if (cmdChr) refreshInfo(); }, 5000);
+</script>
+</body>
+</html>
