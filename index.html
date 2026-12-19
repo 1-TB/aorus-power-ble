@@ -27,12 +27,16 @@
   .link { background: #0f766e; }
   #status { margin-top: 20px; color: #9ca3af; min-height: 1.5em; }
   #note { color: #6b7280; font-size: 0.75rem; max-width: 340px; margin: 24px auto 0; line-height: 1.4; }
+  .opt { display: inline-flex; align-items: center; gap: 8px; color: #9ca3af; font-size: 0.85rem; margin: 4px 0 18px; }
+  .opt input { width: 18px; height: 18px; accent-color: #2563eb; }
 </style>
 </head>
 <body>
   <h1>AORUS X7 v7 Power</h1>
   <div class="badge"><span class="dot" id="dot"></span><span id="txt">Not connected</span></div>
   <div id="meta"></div>
+  <label class="opt"><input type="checkbox" id="autoOn" disabled> Power up when AC is restored</label>
+  <div></div>
 
   <button class="link" id="bConn">Connect</button><br>
   <button class="pwr" id="bOn" disabled>Power On</button><br>
@@ -53,6 +57,7 @@ const SVC    = 'a0f50000-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const STATUS = 'a0f50001-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const RESULT = 'a0f50002-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const INFO   = 'a0f50003-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const CONFIG = 'a0f50005-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const CMD    = 'a0f50004-9b1f-4d5a-9d0e-6f2d0b1c0000';
 
 const NAMES = ['unknown', 'off', 'on', 'pulsing'];
@@ -62,7 +67,7 @@ const RESULTS = ['OK', 'Busy: press in progress or cooling down', 'Already on',
                  'Not on', 'State not known yet', 'Bad command', 'Refusing: laptop not on'];
 
 const $ = id => document.getElementById(id);
-let device = null, cmdChr = null, busy = false;
+let device = null, cmdChr = null, configChr = null, busy = false;
 
 function fmt(s) {
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
@@ -88,6 +93,8 @@ async function connect() {
     });
     device.addEventListener('gattserverdisconnected', () => {
       cmdChr = null;
+      configChr = null;
+      $('autoOn').disabled = true;
       $('bConn').textContent = 'Connect';
       $('dot').className = 'dot linked';
       $('txt').textContent = 'Disconnected';
@@ -112,6 +119,15 @@ async function connect() {
       $('status').textContent = RESULTS[code] || ('Result ' + code);
       setTimeout(refreshInfo, 900);
     });
+
+    configChr = await svc.getCharacteristic(CONFIG);
+    try {
+      const cfg = await configChr.readValue();
+      $('autoOn').checked = (cfg.getUint8(0) & 1) !== 0;
+      $('autoOn').disabled = false;
+    } catch (e) {
+      $('autoOn').disabled = true;
+    }
 
     cmdChr = await svc.getCharacteristic(CMD);
     $('bConn').textContent = 'Reconnect';
@@ -151,6 +167,18 @@ async function send(cmd) {
   busy = false;
   setTimeout(refreshInfo, 1200);
 }
+
+$('autoOn').onchange = async () => {
+  if (!configChr) return;
+  try {
+    await configChr.writeValue(new Uint8Array([$('autoOn').checked ? 1 : 0]));
+    $('status').textContent = $('autoOn').checked
+      ? 'Auto power-on enabled (next power-up)'
+      : 'Auto power-on disabled';
+  } catch (e) {
+    $('status').textContent = 'Could not save setting: ' + (e.message || e);
+  }
+};
 
 $('bConn').onclick = connect;
 $('bOn').onclick = () => send(1);
