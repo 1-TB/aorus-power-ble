@@ -341,7 +341,8 @@ const LOOK = {
 const RESULTS = ['OK', 'Busy: press in progress or cooling down', 'Already on', 'Not on',
                  'State not known yet', 'Bad command', 'Refusing: laptop not on'];
 const RESET = ['unknown', 'power-on', 'external', 'software', 'panic', 'int-wdt',
-               'task-wdt', 'wdt', 'deep-sleep', 'brownout', 'sdio'];
+               'task-wdt', 'wdt', 'deep-sleep', 'brownout', 'sdio', 'usb', 'jtag',
+               'efuse', 'power glitch', 'cpu lockup'];
 const HCI = { 0x08: 'timeout', 0x13: 'closed by client', 0x16: 'closed by device',
               0x05: 'auth failure', 0x3d: 'MIC failure', 0x3e: 'failed to establish' };
 
@@ -565,7 +566,8 @@ function eventLabel(type, arg) {
     case 3: return 'Release';
     case 4: return 'State → ' + (NAMES[arg] || arg);
     case 5: return 'Auto power-up fired';
-    case 6: return 'Auto power-up skipped (' + (NAMES[arg] || arg) + ')';
+    case 6: return arg === 255 ? 'Auto power-up skipped (fired on a recent boot)'
+                               : 'Auto power-up skipped (laptop ' + (NAMES[arg] || arg) + ')';
     case 7: return 'Connected' + (arg > 1 ? ' (' + arg + ' clients)' : '');
     case 8: return 'Disconnected (' + (HCI[arg] || '0x' + arg.toString(16)) + ')';
     case 9: return 'Log cleared';
@@ -575,9 +577,9 @@ function eventLabel(type, arg) {
   }
 }
 
-function eventClass(type) {
+function eventClass(type, arg) {
   if (type === 1 || type === 2 || type === 5) return 'hl';
-  if (type === 11) return 'bad';
+  if (type === 11 || (type === 0 && (arg === 9 || arg === 14))) return 'bad';
   return '';
 }
 
@@ -601,7 +603,7 @@ function renderLog() {
       log.appendChild(h);
     }
     const li = document.createElement('li');
-    li.className = eventClass(ev.type);
+    li.className = eventClass(ev.type, ev.arg);
     const t = document.createElement('span');
     t.className = 't';
     t.textContent = eventTime(ev);
