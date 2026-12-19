@@ -3,15 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0b0d10">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>AORUS X7 Power</title>
 <style>
   :root {
     --bg: #0b0d10;
+    --bg-glow: #131b27;
     --card: #14181f;
     --card-2: #1a2029;
     --line: #232b36;
+    --line-2: #2e3846;
     --txt: #e7eaee;
     --muted: #8b96a5;
     --dim: #5d6774;
@@ -20,16 +27,28 @@
     --ok: #22c55e;
     --warn: #f59e0b;
     --err: #ef4444;
+    --track: #2a323d;
+    --knob: #9aa6b5;
+    --dot-idle: #2b323c;
     --radius: 16px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f3f5f8; --bg-glow: #e4ebf5; --card: #ffffff; --card-2: #f1f4f8;
+      --line: #dfe4eb; --line-2: #c9d1dc; --txt: #111827; --muted: #4b5563; --dim: #8a94a3;
+      --track: #d4dae3; --knob: #ffffff; --dot-idle: #d4dae3;
+    }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body {
-    background: radial-gradient(1200px 600px at 50% -10%, #131b27 0%, var(--bg) 55%);
+    background-color: var(--bg);
+    background: radial-gradient(1200px 600px at 50% -10%, var(--bg-glow) 0%, var(--bg) 55%) fixed;
     color: var(--txt);
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
     padding: max(18px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+    min-height: 100vh;
   }
   main { max-width: 460px; margin: 0 auto; }
 
@@ -45,7 +64,7 @@
   .pill .led { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: background .2s, box-shadow .2s; }
   .pill.on .led { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   .pill.on { color: var(--txt); }
-  .pill.warn .led { background: var(--warn); }
+  .pill.warn .led { background: var(--warn); animation: breathe 1.2s ease-in-out infinite; }
 
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -56,9 +75,11 @@
     background: var(--card); color: var(--txt); font-size: .85rem; font-weight: 600;
     transition: background .15s, border-color .15s;
   }
-  .ghost:hover:not(:disabled) { background: var(--card-2); border-color: #2e3846; }
-  .ghost.primary { background: var(--accent); border-color: var(--accent); }
+  .ghost:hover:not(:disabled) { background: var(--card-2); border-color: var(--line-2); }
+  .ghost.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .ghost.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+  .ghost.small { padding: 4px 10px; font-size: .72rem; border-radius: 9px; }
+  .ghost:disabled { opacity: .4; }
 
   .card {
     background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
@@ -68,13 +89,18 @@
   .status-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .state { display: flex; align-items: center; gap: 14px; min-width: 0; }
   .dot {
-    width: 46px; height: 46px; border-radius: 50%; background: #2b323c; flex: 0 0 auto;
-    transition: background .25s, box-shadow .25s;
+    width: 46px; height: 46px; border-radius: 50%; background: var(--dot-idle); flex: 0 0 auto;
+    transition: background .25s, box-shadow .25s; position: relative;
   }
   .dot.on { background: var(--ok); box-shadow: 0 0 22px rgba(34,197,94,.45); }
   .dot.off { background: var(--err); box-shadow: 0 0 18px rgba(239,68,68,.35); }
   .dot.pulse { background: var(--warn); box-shadow: 0 0 18px rgba(245,158,11,.4); animation: breathe 2.4s ease-in-out infinite; }
+  .dot.pressing::after {
+    content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    border: 2px solid var(--accent); animation: ring 1s ease-out infinite;
+  }
   @keyframes breathe { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+  @keyframes ring { from { transform: scale(.85); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
   .state-label { font-size: 1.05rem; font-weight: 700; letter-spacing: .3px; }
   .meta { color: var(--muted); font-size: .78rem; margin-top: 3px; font-variant-numeric: tabular-nums; }
   .live { color: var(--muted); font-size: .8rem; text-align: right; max-width: 42%; word-break: break-word; }
@@ -86,21 +112,25 @@
   .btn {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
     padding: 18px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line);
-    font-size: .85rem; font-weight: 600; color: var(--txt); position: relative;
+    font-size: .85rem; font-weight: 600; color: var(--txt); position: relative; overflow: hidden;
     transition: transform .1s, background .15s, border-color .15s, opacity .2s;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
   }
   .btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .btn:hover:not(:disabled) { background: var(--card-2); border-color: #2e3846; }
+  .btn:hover:not(:disabled) { background: var(--card-2); border-color: var(--line-2); }
   .btn:active:not(:disabled) { transform: scale(.985); }
   .btn:disabled { opacity: .35; }
-  .btn.pwr svg { color: #7fb2ff; }
-  .btn.off svg { color: #9aa6b5; }
-  .btn.press svg { color: #9aa6b5; }
-  .btn.hard svg { color: #ff8f8f; }
-  .btn.busy { opacity: .9; }
+  .btn.pwr svg { color: #5b9bff; }
+  .btn.off svg, .btn.press svg { color: var(--muted); }
+  .btn.hard svg { color: #ff7a7a; }
+  .btn small { font-weight: 500; font-size: .68rem; color: var(--dim); margin-top: -4px; }
+  .btn .fill {
+    position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--err);
+  }
+  .btn.holding .fill { width: 100%; transition: width var(--hold, 1200ms) linear; }
   .btn.busy::after {
     content: ""; position: absolute; top: 10px; right: 10px; width: 14px; height: 14px;
-    border: 2px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%;
+    border: 2px solid rgba(128,128,128,.35); border-top-color: var(--txt); border-radius: 50%;
     animation: spin .7s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -113,12 +143,12 @@
   .switch { position: relative; display: inline-block; flex: 0 0 auto; }
   .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
   .switch span {
-    display: block; width: 50px; height: 30px; border-radius: 999px; background: #2a323d;
+    display: block; width: 50px; height: 30px; border-radius: 999px; background: var(--track);
     transition: background .2s; position: relative;
   }
   .switch span::after {
     content: ""; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%;
-    background: #9aa6b5; transition: transform .2s, background .2s;
+    background: var(--knob); box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s, background .2s;
   }
   .switch input:checked + span { background: var(--accent); }
   .switch input:checked + span::after { transform: translateX(20px); background: #fff; }
@@ -130,7 +160,7 @@
     width: 34px; height: 34px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line);
     font-size: 1.1rem; color: var(--txt); line-height: 1;
   }
-  .stepper button:hover:not(:disabled) { border-color: #3a4656; }
+  .stepper button:hover:not(:disabled) { border-color: var(--line-2); }
   .stepper button:disabled { opacity: .35; }
   .stepper input {
     width: 58px; height: 34px; text-align: center; border-radius: 10px; border: 1px solid var(--line);
@@ -140,21 +170,40 @@
   .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .stepper input:disabled { opacity: .4; }
 
-  h2 { font-size: .82rem; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin: 2px 0 10px; display: flex; justify-content: space-between; }
-  h2 span { color: var(--dim); text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 10px; }
+  h2 { font-size: .82rem; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin: 0; }
+  h2 span { color: var(--dim); text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 6px; }
+  .head-actions { display: flex; gap: 6px; }
 
-  .log { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+  .log { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
   .log li { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: .82rem; }
   .log li:last-child { border-bottom: 0; }
-  .log .t { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 76px; flex: 0 0 auto; }
+  .log .t { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 70px; flex: 0 0 auto; }
   .log .what { color: var(--muted); }
   .log li.hl .what { color: var(--txt); font-weight: 600; }
+  .log li.bad .what { color: var(--err); }
   .log li.boot { border-bottom: 0; padding: 10px 2px 4px; }
   .log li.boot span { font-size: .7rem; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
   .log .empty { color: var(--dim); justify-content: center; border: 0; padding: 18px 0; }
 
+  .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .total { background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  .total b { display: block; font-size: .95rem; font-variant-numeric: tabular-nums; }
+  .total span { color: var(--dim); font-size: .7rem; }
+  .sessions li { justify-content: space-between; }
+  .sessions .sw { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .sessions .tag { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; align-self: center; background: var(--dim); }
+  .sessions .tag.on { background: var(--ok); }
+  .sessions .tag.off { background: var(--err); }
+  .sessions .tag.pulse { background: var(--warn); }
+  .sessions .what { color: var(--txt); }
+  .sessions .span { color: var(--dim); font-size: .74rem; font-variant-numeric: tabular-nums; }
+  .sessions .dur { color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .meta2 { color: var(--dim); font-size: .72rem; margin-top: 1px; font-variant-numeric: tabular-nums; }
+
   .hint { color: var(--dim); font-size: .72rem; line-height: 1.5; text-align: center; margin: 18px 6px 0; }
   .hint b { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -162,7 +211,7 @@
   <header>
     <div>
       <h1>aorus-power</h1>
-      <p class="sub">ESP32-C3 · BLE</p>
+      <p class="sub" id="sub">ESP32-C3 · BLE</p>
     </div>
     <div class="conn">
       <span class="pill" id="connPill"><span class="led"></span><span id="connTxt">Offline</span></span>
@@ -176,6 +225,7 @@
       <div>
         <div class="state-label" id="txt">Not connected</div>
         <div class="meta" id="meta">—</div>
+        <div class="meta2" id="meta2"></div>
       </div>
     </div>
     <div class="live" id="live" role="status" aria-live="polite">Ready</div>
@@ -197,6 +247,8 @@
     <button class="btn hard" id="bHard" disabled>
       <svg viewBox="0 0 24 24"><path d="M12 3 2.8 19h18.4L12 3z"/><path d="M12 9v4"/><path d="M12 16.5v.5"/></svg>
       Force Off
+      <small>hold to confirm</small>
+      <span class="fill"></span>
     </button>
   </section>
 
@@ -204,7 +256,7 @@
     <div class="row">
       <div>
         <div class="row-title">Power up on restore</div>
-        <div class="row-sub">One press after the board cold-boots, if the laptop is off</div>
+        <div class="row-sub" id="autoSub">One press after the board cold-boots, if the laptop is off</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="autoOn" disabled>
@@ -222,15 +274,43 @@
         <button id="incDelay" aria-label="Increase delay" disabled>+</button>
       </div>
     </div>
+    <div class="row">
+      <div>
+        <div class="row-title">Board LED</div>
+        <div class="row-sub">Dim blue flash while pressing; off keeps the board dark</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="ledOn" disabled>
+        <span></span>
+      </label>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Laptop history">
+    <div class="card-head">
+      <h2>Laptop<span>power sessions</span></h2>
+    </div>
+    <div class="totals">
+      <div class="total"><b id="tot1">—</b><span>on, last 24 h</span></div>
+      <div class="total"><b id="tot7">—</b><span>on, last 7 days</span></div>
+      <div class="total"><b id="totS">—</b><span>sessions, 7 days</span></div>
+    </div>
+    <ul class="log sessions" id="sessions"><li class="empty">No power changes recorded yet</li></ul>
   </section>
 
   <section class="card" aria-label="History">
-    <h2>History <span>last 80 · persisted</span></h2>
+    <div class="card-head">
+      <h2>Events<span>last 80 · persisted</span></h2>
+      <div class="head-actions">
+        <button class="ghost small" id="bCopy" disabled>Copy</button>
+        <button class="ghost small" id="bClear" disabled>Clear</button>
+      </div>
+    </div>
     <ul class="log" id="log"><li class="empty">No events yet</li></ul>
   </section>
 
   <p class="hint">
-    Pairing passkey <b>••••••</b> — asked once per device.<br>
+    Pairing asks for the <b>device passkey</b> once per phone or computer.<br>
     Web Bluetooth: Chrome / Edge, or Bluefy on iOS.
   </p>
 </main>
@@ -244,6 +324,12 @@ const CMD     = 'a0f50004-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const CONFIG  = 'a0f50005-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const HISTORY = 'a0f50006-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const EVENT   = 'a0f50007-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const POWER   = 'a0f50008-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const BOOTS   = 'a0f50009-9b1f-4d5a-9d0e-6f2d0b1c0000';
+
+const CMD_PRESS = 0, CMD_ON = 1, CMD_OFF = 2, CMD_HARD = 3, CMD_CLEAR = 4, CMD_SET_TIME = 5;
+const HOLD_MS = 1200;
+const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
 
 const NAMES = ['unknown', 'off', 'on', 'pulsing'];
 const LOOK = {
@@ -256,6 +342,8 @@ const RESULTS = ['OK', 'Busy: press in progress or cooling down', 'Already on', 
                  'State not known yet', 'Bad command', 'Refusing: laptop not on'];
 const RESET = ['unknown', 'power-on', 'external', 'software', 'panic', 'int-wdt',
                'task-wdt', 'wdt', 'deep-sleep', 'brownout', 'sdio'];
+const HCI = { 0x08: 'timeout', 0x13: 'closed by client', 0x16: 'closed by device',
+              0x05: 'auth failure', 0x3d: 'MIC failure', 0x3e: 'failed to establish' };
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -274,14 +362,17 @@ let device = null;
 let cmdChr = null, configChr = null, infoChr = null;
 let connected = false, inflight = null;
 let state = 0, pressing = false;
-let events = [];
-let currentBoot = null;
+let events = [];               // newest first
+let power = [];                // laptop state changes, oldest first
+let bootClock = new Map();     // boot -> { epoch (s, 0 = unknown), alive (s) }
+let info = null;               // { uptime, at, boot, fw, pending, bonds, stateFor, fromBoot }
+let cfgFlags = 0;
 let infoTimer = null;
+let userDisconnect = false, reconnectTry = 0, reconnectTimer = null;
 
 /* ------------------------------------------------------------ rendering -- */
 function setPill(kind, text) {
-  const p = $('connPill');
-  p.className = 'pill' + (kind ? ' ' + kind : '');
+  $('connPill').className = 'pill' + (kind ? ' ' + kind : '');
   $('connTxt').textContent = text;
 }
 
@@ -291,26 +382,49 @@ function setLive(msg, kind) {
   el.className = 'live' + (kind ? ' ' + kind : '');
 }
 
+function setConnButton(text, primary, disabled = false) {
+  const b = $('bConn');
+  b.textContent = text;
+  b.classList.toggle('primary', primary);
+  b.disabled = disabled;
+}
+
 function renderState() {
   const l = LOOK[NAMES[state]] || LOOK.unknown;
-  $('dot').className = 'dot ' + l.cls;
-  $('txt').textContent = connected ? l.text : 'Not connected';
+  $('dot').className = 'dot ' + (connected ? l.cls : '') + (connected && pressing ? ' pressing' : '');
+  $('txt').textContent = connected ? (pressing ? 'PRESSING…' : l.text) : 'Not connected';
   const dis = !connected || !!inflight || pressing;
   $('bOn').disabled = dis || state === 2 || state === 0;
   $('bOff').disabled = dis || state !== 2;
   $('bPress').disabled = dis;
   $('bHard').disabled = dis || !(state === 2 || state === 3);
-  if (!connected) {
-    $('bOn').disabled = $('bOff').disabled = $('bPress').disabled = $('bHard').disabled = true;
-  }
+  $('bClear').disabled = !connected || !!inflight;
+  $('bCopy').disabled = !events.length;
 }
 
-function renderMeta(up) {
-  const boot = events.length ? events[0].boot : null;
-  const bits = [];
-  if (up != null) bits.push('up ' + fmtSpan(up));
-  if (boot != null) bits.push('boot #' + boot);
-  $('meta').textContent = bits.length ? bits.join(' · ') : '—';
+function setConfigEnabled(on) {
+  for (const id of ['autoOn', 'autoDelay', 'decDelay', 'incDelay', 'ledOn']) $(id).disabled = !on;
+}
+
+const STATE_WORD = ['', 'off', 'on', 'asleep'];
+
+function renderMeta() {
+  if (info && state && connected) {
+    const dt = Math.floor((Date.now() - info.at) / 1000);
+    $('meta').textContent = 'Laptop ' + STATE_WORD[state] + ' for ' + (info.fromBoot ? '≥ ' : '') +
+                            fmtSpan(info.stateFor + dt);
+  } else {
+    $('meta').textContent = '—';
+  }
+  $('meta2').textContent = info ? 'board up ' + fmtSpan(currentUptime()) + ' · boot #' + info.boot : '';
+  $('sub').textContent = info ? 'ESP32-C3 · fw ' + info.fw : 'ESP32-C3 · BLE';
+  $('autoSub').textContent = info && info.pending
+    ? 'Armed: will press once the delay passes, if the laptop is off'
+    : 'One press after the board cold-boots, if the laptop is off';
+}
+
+function currentUptime() {
+  return info ? info.uptime + Math.floor((Date.now() - info.at) / 1000) : 0;
 }
 
 function fmtSpan(s) {
@@ -322,6 +436,127 @@ function fmtSpan(s) {
   return sec + 's';
 }
 
+// t: < 0x8000 seconds, 0x8000|minutes, 0xC000|hours.
+function eventSeconds(t) {
+  if ((t & 0xc000) === 0xc000) return { s: (t & 0x3fff) * 3600, approx: true };
+  if (t & 0x8000) return { s: (t & 0x3fff) * 60, approx: true };
+  return { s: t, approx: false };
+}
+
+// Unix ms of a boot's start, if known (current boot: from uptime).
+function bootStartMs(boot) {
+  if (info && boot === info.boot) return Date.now() - currentUptime() * 1000;
+  const c = bootClock.get(boot);
+  return c && c.epoch ? c.epoch * 1000 : null;
+}
+
+// Absolute time of an event in ms, or null if that boot's clock is unknown.
+function eventMs(ev) {
+  const b = bootStartMs(ev.boot);
+  return b == null ? null : b + eventSeconds(ev.t).s * 1000;
+}
+
+function fmtWhen(ms, approx) {
+  const when = new Date(ms);
+  const txt = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const sameDay = when.toDateString() === new Date().toDateString();
+  return (approx ? '~' : '') + (sameDay ? txt : when.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + txt);
+}
+
+function fmtClock(s) {
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+}
+
+// Events from the running boot get a wall-clock time; older boots show time since boot.
+function eventTime(ev) {
+  const { s, approx } = eventSeconds(ev.t);
+  const ms = eventMs(ev);
+  return ms != null ? fmtWhen(ms, approx) : '+' + (approx ? '~' : '') + fmtClock(s);
+}
+
+/* ------------------------------------------------------ laptop sessions -- */
+const SESSION_LOOK = { 1: ['off', 'Off'], 2: ['on', 'On'], 3: ['pulse', 'Asleep'] };
+
+// Turn the state-change log into sessions: { state, start, end, open, cut,
+// approx }. A session ends at the next change in the same boot; if the board
+// restarted, at the last "alive" mark of that boot (cut = true).
+function buildSessions() {
+  const out = [];
+  for (let i = 0; i < power.length; i++) {
+    const ev = power[i], next = power[i + 1];
+    const startMs = eventMs(ev);
+    const sess = { state: ev.arg, start: startMs, end: null, open: false, cut: false,
+                   approx: eventSeconds(ev.t).approx, boot: ev.boot };
+    if (next && next.boot === ev.boot) {
+      sess.end = eventMs(next);
+    } else if (!next && info && ev.boot === info.boot) {
+      sess.open = true;
+      sess.end = Date.now();
+    } else {
+      sess.cut = true;           // board restarted (or lost power) during it
+      const c = bootClock.get(ev.boot);
+      if (c && c.epoch && c.alive) sess.end = Math.max(startMs || 0, (c.epoch + c.alive) * 1000);
+    }
+    out.push(sess);
+  }
+  return out;
+}
+
+function onTimeSince(sessions, sinceMs) {
+  let total = 0;
+  for (const x of sessions) {
+    if (x.state !== 2 || x.start == null || x.end == null) continue;
+    const a = Math.max(x.start, sinceMs), b = x.end;
+    if (b > a) total += b - a;
+  }
+  return Math.floor(total / 1000);
+}
+
+function fmtDur(sec) {
+  if (sec < 60) return sec + 's';
+  return fmtSpan(sec).replace(/ 0s$/, '');
+}
+
+function renderSessions() {
+  const list = $('sessions');
+  list.replaceChildren();
+  const sessions = buildSessions();
+  const now = Date.now();
+  const anyTime = sessions.some(x => x.start != null);
+  $('tot1').textContent = anyTime ? fmtDur(onTimeSince(sessions, now - 86400e3)) : '—';
+  $('tot7').textContent = anyTime ? fmtDur(onTimeSince(sessions, now - 7 * 86400e3)) : '—';
+  $('totS').textContent = anyTime
+    ? String(sessions.filter(x => x.state === 2 && x.end != null && x.end > now - 7 * 86400e3).length) : '—';
+  if (!sessions.length) {
+    list.innerHTML = '<li class="empty">No power changes recorded yet</li>';
+    return;
+  }
+  for (const x of sessions.slice().reverse()) {
+    const [cls, word] = SESSION_LOOK[x.state] || ['', 'Unknown'];
+    const li = document.createElement('li');
+    const left = document.createElement('span');
+    left.className = 'sw';
+    const tag = document.createElement('span');
+    tag.className = 'tag ' + cls;
+    const what = document.createElement('span');
+    what.className = 'what';
+    what.textContent = word + (x.open ? ' · now' : '');
+    const span = document.createElement('span');
+    span.className = 'span';
+    const from = x.start != null ? fmtWhen(x.start, x.approx) : 'boot #' + x.boot;
+    const to = x.open ? 'now' : x.end != null ? fmtWhen(x.end, false) : '?';
+    span.textContent = from + ' → ' + to + (x.cut ? ' (board restart)' : '');
+    left.append(tag, what, span);
+    const dur = document.createElement('span');
+    dur.className = 'dur';
+    dur.textContent = x.start != null && x.end != null
+      ? (x.cut ? '≥ ' : '') + fmtDur(Math.max(0, Math.floor((x.end - x.start) / 1000))) : '';
+    li.append(left, dur);
+    list.appendChild(li);
+  }
+}
+
 function eventLabel(type, arg) {
   switch (type) {
     case 0: return 'Boot (' + (RESET[arg] || arg) + ')';
@@ -331,21 +566,27 @@ function eventLabel(type, arg) {
     case 4: return 'State → ' + (NAMES[arg] || arg);
     case 5: return 'Auto power-up fired';
     case 6: return 'Auto power-up skipped (' + (NAMES[arg] || arg) + ')';
-    case 7: return 'Connected';
-    case 8: return 'Disconnected';
+    case 7: return 'Connected' + (arg > 1 ? ' (' + arg + ' clients)' : '');
+    case 8: return 'Disconnected (' + (HCI[arg] || '0x' + arg.toString(16)) + ')';
+    case 9: return 'Log cleared';
+    case 10: return arg ? 'Auto power-up on, ' + arg + ' s' : 'Settings changed';
+    case 11: return arg ? 'Pairing timed out' : 'Pairing failed';
     default: return 'Event ' + type;
   }
 }
 
-function isHighlight(type) {
-  return type === 1 || type === 2 || type === 5;
+function eventClass(type) {
+  if (type === 1 || type === 2 || type === 5) return 'hl';
+  if (type === 11) return 'bad';
+  return '';
 }
 
 function renderLog() {
   const log = $('log');
-  log.innerHTML = '';
+  log.replaceChildren();
   if (!events.length) {
     log.innerHTML = '<li class="empty">No events yet</li>';
+    renderState();
     return;
   }
   let boot = null;
@@ -360,35 +601,62 @@ function renderLog() {
       log.appendChild(h);
     }
     const li = document.createElement('li');
-    li.className = isHighlight(ev.type) ? 'hl' : '';
+    li.className = eventClass(ev.type);
     const t = document.createElement('span');
     t.className = 't';
-    t.textContent = '#' + ev.boot + ' ' + Math.floor(ev.t / 60) + ':' + String(ev.t % 60).padStart(2, '0');
+    t.textContent = eventTime(ev);
     const w = document.createElement('span');
     w.className = 'what';
     w.textContent = eventLabel(ev.type, ev.arg);
-    li.appendChild(t);
-    li.appendChild(w);
+    li.append(t, w);
     log.appendChild(li);
   }
+  renderState();
 }
 
-function addEvent(ev) {
+function parseEvent(dv, o) {
+  return { boot: dv.getUint16(o, true), t: dv.getUint16(o + 2, true),
+           type: dv.getUint8(o + 4), arg: dv.getUint8(o + 5) };
+}
+
+function pushEvent(ev) {
+  if (ev.type === 9) events = [];
   events.unshift(ev);
   if (events.length > 80) events.pop();
+  if (ev.type === 4) {
+    power.push(ev);
+    if (power.length > 80) power.shift();
+    refreshInfo();               // new stateFor
+    renderSessions();
+  }
   renderLog();
-  renderMeta(null);
+  renderMeta();
+}
+
+function parseLog(dv) {
+  const n = dv.getUint8(0), out = [];
+  for (let i = 0; i < n; i++) out.push(parseEvent(dv, 2 + i * 6));
+  return out;                    // oldest first
 }
 
 /* ------------------------------------------------------------- protocol -- */
 async function connect() {
+  if (reconnectTimer) {                       // "Stop" while auto-reconnecting
+    stopReconnect();
+    setPill('', 'Offline');
+    setLive('Reconnect stopped');
+    setConnButton('Connect', true);
+    return;
+  }
   if (connected && device && device.gatt.connected) {
+    userDisconnect = true;
     device.gatt.disconnect();
     return;
   }
+  userDisconnect = false;
   setPill('warn', 'Connecting');
-  setLive('Connecting… (accept the pairing prompt)');
-  $('bConn').disabled = true;
+  setLive('Connecting… (enter the passkey if asked)');
+  setConnButton('Connect', true, true);
 
   let dev = null;
   if (navigator.bluetooth.getDevices) {
@@ -404,7 +672,7 @@ async function connect() {
       return;
     } catch (e) {
       try { dev.gatt.disconnect(); } catch (e2) { /* ignore */ }
-      // stale grant: fall through and let the user pick again
+      // stale grant or out of range: fall through and let the user pick
     }
   }
 
@@ -423,9 +691,7 @@ function failConnect(err) {
   connected = false;
   setPill('', 'Offline');
   setLive(friendlyError(err), 'err');
-  $('bConn').textContent = 'Connect';
-  $('bConn').classList.add('primary');
-  $('bConn').disabled = false;
+  setConnButton('Connect', true);
   try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch (e) { /* ignore */ }
   renderState();
 }
@@ -435,118 +701,173 @@ async function connectDevice(dev) {
   device.removeEventListener('gattserverdisconnected', onDisconnect);
   device.addEventListener('gattserverdisconnected', onDisconnect);
 
-    const server = await device.gatt.connect();
-    const svc = await gattRetry(() => server.getPrimaryService(SVC));
+  const server = await device.gatt.connect();
+  const svc = await gattRetry(() => server.getPrimaryService(SVC));
 
-    const statusChr = await gattRetry(() => svc.getCharacteristic(STATUS));
-    await gattRetry(() => statusChr.startNotifications());
-    statusChr.addEventListener('characteristicvaluechanged', e => {
-      const v = e.target.value;
-      state = v.getUint8(0);
-      pressing = v.getUint8(1) !== 0;
-      renderState();
-    });
-
-    const resultChr = await gattRetry(() => svc.getCharacteristic(RESULT));
-    await gattRetry(() => resultChr.startNotifications());
-    resultChr.addEventListener('characteristicvaluechanged', e => {
-      const code = e.target.value.getUint8(0);
-      finishCommand(code === 0 ? 'ok' : 'warn', RESULTS[code] || ('Result ' + code));
-    });
-
-    infoChr = null;
-    try {
-      infoChr = await gattRetry(() => svc.getCharacteristic(INFO));
-      await refreshInfo();
-    } catch (e) { /* ignore */ }
-
-    configChr = null;
-    try {
-      configChr = await gattRetry(() => svc.getCharacteristic(CONFIG));
-      await readConfig();
-    } catch (e) { /* older firmware */ }
-
-    try {
-      const histChr = await gattRetry(() => svc.getCharacteristic(HISTORY));
-      const dv = await histChr.readValue();
-      events = [];
-      const n = dv.getUint8(0);
-      for (let i = n - 1; i >= 0; i--) {
-        const o = 2 + i * 6;
-        events.push({
-          boot: dv.getUint16(o, true), t: dv.getUint16(o + 2, true),
-          type: dv.getUint8(o + 4), arg: dv.getUint8(o + 5),
-        });
-      }
-      const evChr = await gattRetry(() => svc.getCharacteristic(EVENT));
-      await evChr.startNotifications();
-      evChr.addEventListener('characteristicvaluechanged', e => {
-        const v = e.target.value;
-        addEvent({
-          boot: v.getUint16(0, true), t: v.getUint16(2, true),
-          type: v.getUint8(4), arg: v.getUint8(5),
-        });
-        refreshInfo();
-      });
-      renderLog();
-    } catch (e) { /* older firmware */ }
-
-    cmdChr = await gattRetry(() => svc.getCharacteristic(CMD));
-
-    const st = await gattRetry(() => statusChr.readValue());
-    state = st.getUint8(0);
-    pressing = st.getUint8(1) !== 0;
-
-    connected = true;
-    setPill('on', 'Connected');
-    $('bConn').textContent = 'Disconnect';
-    $('bConn').classList.remove('primary');
-    $('bConn').disabled = false;
-    setLive('Connected', 'ok');
+  const statusChr = await gattRetry(() => svc.getCharacteristic(STATUS));
+  await gattRetry(() => statusChr.startNotifications());
+  statusChr.oncharacteristicvaluechanged = e => {
+    const v = e.target.value;
+    state = v.getUint8(0);
+    pressing = v.getUint8(1) !== 0;
     renderState();
-    renderMeta(null);
-    startInfoTimer();
+  };
+
+  const resultChr = await gattRetry(() => svc.getCharacteristic(RESULT));
+  await gattRetry(() => resultChr.startNotifications());
+  resultChr.oncharacteristicvaluechanged = e => {
+    const code = e.target.value.getUint8(0);
+    finishCommand(code === 0 ? 'ok' : 'warn', RESULTS[code] || ('Result ' + code));
+  };
+
+  info = null;
+  cmdChr = await gattRetry(() => svc.getCharacteristic(CMD));
+  // The board has no RTC: give it the time so this boot gets a wall-clock anchor.
+  const nowS = Math.floor(Date.now() / 1000);
+  await gattRetry(() => cmdChr.writeValue(new Uint8Array([CMD_SET_TIME, nowS & 255, (nowS >> 8) & 255,
+                                                         (nowS >> 16) & 255, (nowS >>> 24) & 255])));
+  infoChr = await gattRetry(() => svc.getCharacteristic(INFO));
+  await refreshInfo();
+
+  const bootsChr = await gattRetry(() => svc.getCharacteristic(BOOTS));
+  const bv = await gattRetry(() => bootsChr.readValue());
+  bootClock = new Map();
+  for (let i = 0; i < bv.getUint8(0); i++) {
+    const o = 2 + i * 10;
+    bootClock.set(bv.getUint16(o, true), { epoch: bv.getUint32(o + 2, true), alive: bv.getUint32(o + 6, true) });
+  }
+  const powerChr = await gattRetry(() => svc.getCharacteristic(POWER));
+  power = parseLog(await gattRetry(() => powerChr.readValue()));
+
+  configChr = await gattRetry(() => svc.getCharacteristic(CONFIG));
+  await readConfig();
+
+  const histChr = await gattRetry(() => svc.getCharacteristic(HISTORY));
+  const dv = await gattRetry(() => histChr.readValue());
+  if (dv.getUint8(1) !== 2) throw new Error('Unsupported firmware (history v' + dv.getUint8(1) + ') — flash fw 2.x');
+  events = parseLog(dv).reverse();
+  const evChr = await gattRetry(() => svc.getCharacteristic(EVENT));
+  await gattRetry(() => evChr.startNotifications());
+  evChr.oncharacteristicvaluechanged = e => {
+    pushEvent(parseEvent(e.target.value, 0));
+    if (e.target.value.getUint8(4) === 10) readConfig().catch(() => {});
+  };
+  renderLog();
+  renderSessions();
+
+  const st = await gattRetry(() => statusChr.readValue());
+  state = st.getUint8(0);
+  pressing = st.getUint8(1) !== 0;
+
+  connected = true;
+  reconnectTry = 0;
+  setPill('on', 'Connected');
+  setConnButton('Disconnect', false);
+  setLive('Connected', 'ok');
+  renderState();
+  renderMeta();
+  startInfoTimer();
 }
 
 function friendlyError(err) {
   const m = (err && err.message) || String(err);
   if (/cancel/i.test(m)) return 'Cancelled';
-  if (/not found|no device/i.test(m)) return 'Device not found — is it in range and idle?';
-  if (/auth|pair/i.test(m)) return 'Pairing failed — enter the passkey when asked';
+  if (/not found|no device|out of range|unreachable/i.test(m)) return 'Device not found — is it in range?';
+  if (/auth|pair|encrypt/i.test(m)) return 'Pairing failed — enter the device passkey when asked';
   return m;
 }
 
 function onDisconnect() {
   connected = false;
   cmdChr = configChr = infoChr = null;
+  if (inflight) { inflight.classList.remove('busy'); inflight = null; }
   stopInfoTimer();
-  setPill('', 'Offline');
-  setLive('Disconnected', 'warn');
-  $('bConn').textContent = 'Reconnect';
-  $('bConn').classList.add('primary');
-  $('autoOn').disabled = true;
-  $('autoDelay').disabled = true;
-  $('decDelay').disabled = true;
-  $('incDelay').disabled = true;
+  setConfigEnabled(false);
   renderState();
+  if (userDisconnect) {
+    setPill('', 'Offline');
+    setLive('Disconnected');
+    setConnButton('Connect', true);
+  } else {
+    scheduleReconnect();
+  }
+}
+
+// Unexpected drop (range, laptop lid, board reboot): retry with backoff.
+function scheduleReconnect() {
+  if (!device || document.hidden) {
+    setPill('', 'Offline');
+    setLive('Connection lost', 'warn');
+    setConnButton('Reconnect', true);
+    return;
+  }
+  if (reconnectTry >= RECONNECT_DELAYS.length) {
+    reconnectTry = 0;
+    setPill('', 'Offline');
+    setLive('Connection lost — tap Reconnect', 'warn');
+    setConnButton('Reconnect', true);
+    return;
+  }
+  const wait = RECONNECT_DELAYS[reconnectTry++];
+  setPill('warn', 'Reconnecting');
+  setLive('Connection lost — retrying in ' + Math.round(wait / 1000) + ' s', 'warn');
+  setConnButton('Stop', false);
+  reconnectTimer = setTimeout(async () => {
+    reconnectTimer = null;
+    try {
+      await connectDevice(device);
+    } catch (e) {
+      try { device.gatt.disconnect(); } catch (e2) { /* ignore */ }
+      scheduleReconnect();
+    }
+  }, wait);
+}
+
+function stopReconnect() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectTry = 0;
 }
 
 async function refreshInfo() {
   if (!infoChr) return;
   try {
     const v = await infoChr.readValue();
-    renderMeta(v.getUint32(0, true));
+    const had = !!info;
+    info = {
+      uptime: v.getUint32(0, true), at: Date.now(), boot: v.getUint16(4, true),
+      fw: v.getUint8(6) + '.' + v.getUint8(7), pending: (v.getUint8(8) & 1) !== 0, bonds: v.getUint8(9),
+      fromBoot: (v.getUint8(8) & 2) !== 0, stateFor: v.getUint32(10, true),
+    };
+    renderMeta();
+    if (!had) { renderLog(); renderSessions(); }   // wall-clock times need the uptime
   } catch (e) { /* ignore */ }
 }
 
 function startInfoTimer() {
   stopInfoTimer();
-  infoTimer = setInterval(refreshInfo, 5000);
+  infoTimer = setInterval(() => { refreshInfo(); }, 10000);
 }
 function stopInfoTimer() {
   if (infoTimer) clearInterval(infoTimer);
   infoTimer = null;
 }
+
+// Uptime ticks locally between reads.
+setInterval(() => { if (connected && info) renderMeta(); }, 1000);
+setInterval(() => { if (connected && info) renderSessions(); }, 30000);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopInfoTimer();
+  } else if (connected) {
+    refreshInfo();
+    startInfoTimer();
+  } else if (device && !userDisconnect && !reconnectTimer && $('bConn').textContent === 'Reconnect') {
+    reconnectTry = 0;
+    scheduleReconnect();
+  }
+});
 
 /* -------------------------------------------------------------- actions -- */
 function setBusy(btn) {
@@ -555,7 +876,9 @@ function setBusy(btn) {
   renderState();
 }
 
+let guardTimer = null;
 function finishCommand(kind, text) {
+  clearTimeout(guardTimer);
   if (inflight) inflight.classList.remove('busy');
   inflight = null;
   setLive(text, kind);
@@ -567,27 +890,52 @@ async function send(cmd, btn) {
   if (!cmdChr || inflight) return;
   setBusy(btn);
   setLive('Sending…');
-  const guard = setTimeout(() => {
-    if (inflight === btn) finishCommand('err', 'No response');
-  }, 4000);
+  clearTimeout(guardTimer);
+  guardTimer = setTimeout(() => { if (inflight === btn) finishCommand('err', 'No response'); }, 4000);
   try {
     await cmdChr.writeValue(new Uint8Array([cmd]));
   } catch (e) {
-    clearTimeout(guard);
     finishCommand('err', friendlyError(e));
-    return;
   }
+}
+
+// Force Off: press and hold for HOLD_MS instead of a confirm() dialog.
+function holdToFire(btn, fire) {
+  let timer = null;
+  btn.style.setProperty('--hold', HOLD_MS + 'ms');
+  const start = e => {
+    if (btn.disabled) return;
+    e.preventDefault();
+    btn.classList.add('holding');
+    setLive('Keep holding to force off…', 'warn');
+    timer = setTimeout(() => { timer = null; btn.classList.remove('holding'); fire(); }, HOLD_MS);
+  };
+  const cancel = () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = null;
+    btn.classList.remove('holding');
+    setLive('Force off cancelled');
+  };
+  btn.addEventListener('pointerdown', start);
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, cancel);
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  btn.addEventListener('keydown', e => {     // keyboard: confirm dialog instead
+    if ((e.key === 'Enter' || e.key === ' ') && !btn.disabled) {
+      e.preventDefault();
+      if (confirm('Force hard shutdown? Holds the power button for 6 seconds.')) fire();
+    }
+  });
 }
 
 /* --------------------------------------------------------------- config -- */
 async function readConfig() {
-  const cfg = await configChr.readValue();
-  $('autoOn').checked = (cfg.getUint8(0) & 1) !== 0;
+  const cfg = await gattRetry(() => configChr.readValue());
+  cfgFlags = cfg.getUint8(0);
+  $('autoOn').checked = (cfgFlags & 1) !== 0;
+  $('ledOn').checked = (cfgFlags & 2) !== 0;
   if (cfg.byteLength >= 2) $('autoDelay').value = cfg.getUint8(1);
-  $('autoOn').disabled = false;
-  $('autoDelay').disabled = false;
-  $('decDelay').disabled = false;
-  $('incDelay').disabled = false;
+  setConfigEnabled(true);
 }
 
 let saveTimer = null;
@@ -602,24 +950,48 @@ async function saveConfig() {
   if (!Number.isFinite(secs) || secs < 1) secs = 1;
   if (secs > 255) secs = 255;
   $('autoDelay').value = secs;
-  const on = $('autoOn').checked;
+  const on = $('autoOn').checked, led = $('ledOn').checked;
+  // keep unknown bits as the firmware reported them
+  const flags = (cfgFlags & ~0x03) | (on ? 1 : 0) | (led ? 2 : 0);
   try {
-    await configChr.writeValue(new Uint8Array([on ? 1 : 0, secs]));
-    setLive(on ? 'Auto power-up on (' + secs + ' s)' : 'Auto power-up off', 'ok');
+    await configChr.writeValue(new Uint8Array([flags, secs]));
+    cfgFlags = flags;
+    setLive((on ? 'Auto power-up on (' + secs + ' s)' : 'Auto power-up off') +
+            ' · LED ' + (led ? 'dim' : 'off'), 'ok');
   } catch (e) {
     setLive('Could not save: ' + friendlyError(e), 'err');
+    readConfig().catch(() => {});
+  }
+}
+
+/* ----------------------------------------------------------------- copy -- */
+async function copyLog() {
+  let boot = null;
+  const lines = [];
+  for (const ev of [...events].reverse()) {
+    if (ev.boot !== boot) { boot = ev.boot; lines.push('boot #' + boot); }
+    lines.push('  ' + eventTime(ev).padEnd(10) + ' ' + eventLabel(ev.type, ev.arg));
+  }
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    setLive('History copied', 'ok');
+  } catch (e) {
+    setLive('Copy not allowed here', 'err');
   }
 }
 
 /* ---------------------------------------------------------------- wiring -- */
 $('bConn').onclick = connect;
-$('bOn').onclick = () => send(1, $('bOn'));
-$('bOff').onclick = () => send(2, $('bOff'));
-$('bPress').onclick = () => send(0, $('bPress'));
-$('bHard').onclick = () => {
-  if (confirm('Force hard shutdown? Holds the power button for 6 seconds.')) send(3, $('bHard'));
+$('bOn').onclick = () => send(CMD_ON, $('bOn'));
+$('bOff').onclick = () => send(CMD_OFF, $('bOff'));
+$('bPress').onclick = () => send(CMD_PRESS, $('bPress'));
+holdToFire($('bHard'), () => send(CMD_HARD, $('bHard')));
+$('bCopy').onclick = copyLog;
+$('bClear').onclick = () => {
+  if (confirm('Clear the event history on the device?')) send(CMD_CLEAR, $('bClear'));
 };
 $('autoOn').onchange = queueSave;
+$('ledOn').onchange = queueSave;
 $('autoDelay').onchange = queueSave;
 $('decDelay').onclick = () => {
   $('autoDelay').value = Math.max(1, (parseInt($('autoDelay').value, 10) || 1) - 1);
@@ -631,7 +1003,7 @@ $('incDelay').onclick = () => {
 };
 
 if (!('bluetooth' in navigator)) {
-  setLive('Web Bluetooth not available here', 'err');
+  setLive('Web Bluetooth not available here — use Chrome/Edge, or Bluefy on iOS', 'err');
   $('bConn').disabled = true;
 } else {
   setPill('', 'Offline');
