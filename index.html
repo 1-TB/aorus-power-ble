@@ -35,7 +35,7 @@
   #log { list-style: none; padding: 0; max-width: 320px; margin: 0 auto; text-align: left;
          font-size: 0.8rem; color: #9ca3af; }
   #log li { padding: 5px 0; border-bottom: 1px solid #1f2937; display: flex; gap: 10px; }
-  #log .t { color: #6b7280; font-variant-numeric: tabular-nums; min-width: 44px; }
+  #log .t { color: #6b7280; font-variant-numeric: tabular-nums; min-width: 82px; }
 </style>
 </head>
 <body>
@@ -54,7 +54,7 @@
 
   <div id="status">Ready</div>
 
-  <h2>History <span style="color:#4b5563;font-size:.75rem">(since power-up)</span></h2>
+  <h2>History <span style="color:#4b5563;font-size:.75rem">(last 80, persisted)</span></h2>
   <ul id="log"></ul>
   <div id="note">
     The OS asks for the device's BLE passkey the first time (and again only if
@@ -103,7 +103,7 @@ function addLog(ev) {
   const li = document.createElement('li');
   const t = document.createElement('span');
   t.className = 't';
-  t.textContent = Math.floor(ev.t / 60) + ':' + String(ev.t % 60).padStart(2, '0');
+  t.textContent = '#' + ev.boot + ' ' + Math.floor(ev.t / 60) + ':' + String(ev.t % 60).padStart(2, '0');
   const d = document.createElement('span');
   d.textContent = eventLabel(ev.type, ev.arg);
   li.appendChild(t);
@@ -118,8 +118,9 @@ async function loadHistory(hs) {
   const n = dv.getUint8(0);
   $('log').innerHTML = '';
   for (let i = n - 1; i >= 0; i--) {
-    const o = 1 + i * 8;
-    addLog({ t: dv.getUint16(o + 4, true), type: dv.getUint8(o + 6), arg: dv.getUint8(o + 7) });
+    const o = 2 + i * 6;
+    addLog({ boot: dv.getUint16(o, true), t: dv.getUint16(o + 2, true),
+             type: dv.getUint8(o + 4), arg: dv.getUint8(o + 5) });
   }
 }
 let device = null, cmdChr = null, configChr = null, busy = false;
@@ -197,7 +198,8 @@ async function connect() {
       await evChr.startNotifications();
       evChr.addEventListener('characteristicvaluechanged', e => {
         const v = e.target.value;
-        addLog({ t: v.getUint16(4, true), type: v.getUint8(6), arg: v.getUint8(7) });
+        addLog({ boot: v.getUint16(0, true), t: v.getUint16(2, true),
+                 type: v.getUint8(4), arg: v.getUint8(5) });
       });
     } catch (e) {
       // older firmware without the history characteristics
