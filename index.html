@@ -28,14 +28,17 @@
   #status { margin-top: 20px; color: #9ca3af; min-height: 1.5em; }
   #note { color: #6b7280; font-size: 0.75rem; max-width: 340px; margin: 24px auto 0; line-height: 1.4; }
   .opt { display: inline-flex; align-items: center; gap: 8px; color: #9ca3af; font-size: 0.85rem; margin: 4px 0 18px; }
-  .opt input { width: 18px; height: 18px; accent-color: #2563eb; }
+  .opt input[type=checkbox] { width: 18px; height: 18px; accent-color: #2563eb; }
+  .opt input[type=number] { width: 58px; padding: 4px 6px; border-radius: 8px; border: 1px solid #374151;
+                            background: #1f2937; color: #eee; font-size: 0.85rem; }
 </style>
 </head>
 <body>
   <h1>AORUS X7 v7 Power</h1>
   <div class="badge"><span class="dot" id="dot"></span><span id="txt">Not connected</span></div>
   <div id="meta"></div>
-  <label class="opt"><input type="checkbox" id="autoOn" disabled> Power up when AC is restored</label>
+  <label class="opt"><input type="checkbox" id="autoOn" disabled> Power up when AC is restored after
+    <input type="number" id="autoDelay" min="1" max="255" value="5" disabled> s</label>
   <div></div>
 
   <button class="link" id="bConn">Connect</button><br>
@@ -95,6 +98,7 @@ async function connect() {
       cmdChr = null;
       configChr = null;
       $('autoOn').disabled = true;
+      $('autoDelay').disabled = true;
       $('bConn').textContent = 'Connect';
       $('dot').className = 'dot linked';
       $('txt').textContent = 'Disconnected';
@@ -124,9 +128,12 @@ async function connect() {
     try {
       const cfg = await configChr.readValue();
       $('autoOn').checked = (cfg.getUint8(0) & 1) !== 0;
+      if (cfg.byteLength >= 2) $('autoDelay').value = cfg.getUint8(1);
       $('autoOn').disabled = false;
+      $('autoDelay').disabled = false;
     } catch (e) {
       $('autoOn').disabled = true;
+      $('autoDelay').disabled = true;
     }
 
     cmdChr = await svc.getCharacteristic(CMD);
@@ -168,17 +175,25 @@ async function send(cmd) {
   setTimeout(refreshInfo, 1200);
 }
 
-$('autoOn').onchange = async () => {
+async function saveAutoConfig() {
   if (!configChr) return;
+  let secs = parseInt($('autoDelay').value, 10);
+  if (!Number.isFinite(secs) || secs < 1) secs = 1;
+  if (secs > 255) secs = 255;
+  $('autoDelay').value = secs;
+  const on = $('autoOn').checked;
   try {
-    await configChr.writeValue(new Uint8Array([$('autoOn').checked ? 1 : 0]));
-    $('status').textContent = $('autoOn').checked
-      ? 'Auto power-on enabled (next power-up)'
+    await configChr.writeValue(new Uint8Array([on ? 1 : 0, secs]));
+    $('status').textContent = on
+      ? `Auto power-on enabled (${secs} s after power-up)`
       : 'Auto power-on disabled';
   } catch (e) {
     $('status').textContent = 'Could not save setting: ' + (e.message || e);
   }
-};
+}
+
+$('autoOn').onchange = saveAutoConfig;
+$('autoDelay').onchange = saveAutoConfig;
 
 $('bConn').onclick = connect;
 $('bOn').onclick = () => send(1);
