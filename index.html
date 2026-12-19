@@ -124,14 +124,16 @@ async function connect() {
       setTimeout(refreshInfo, 900);
     });
 
-    configChr = await svc.getCharacteristic(CONFIG);
     try {
+      configChr = await svc.getCharacteristic(CONFIG);
       const cfg = await configChr.readValue();
       $('autoOn').checked = (cfg.getUint8(0) & 1) !== 0;
       if (cfg.byteLength >= 2) $('autoDelay').value = cfg.getUint8(1);
       $('autoOn').disabled = false;
       $('autoDelay').disabled = false;
     } catch (e) {
+      // older firmware without the config characteristic: keep going
+      configChr = null;
       $('autoOn').disabled = true;
       $('autoDelay').disabled = true;
     }
