@@ -386,6 +386,7 @@ async function connect() {
     device.gatt.disconnect();
     return;
   }
+  setPill('warn', 'Connecting');
   setLive('Connecting… (accept the pairing prompt)');
   $('bConn').disabled = true;
 
@@ -431,6 +432,7 @@ function failConnect(err) {
 
 async function connectDevice(dev) {
   device = dev;
+  device.removeEventListener('gattserverdisconnected', onDisconnect);
   device.addEventListener('gattserverdisconnected', onDisconnect);
 
     const server = await device.gatt.connect();
