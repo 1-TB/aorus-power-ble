@@ -1,88 +1,326 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AORUS X7 Power (BLE)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0d10">
+<title>AORUS X7 Power</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #121212; color: #eee; text-align: center; padding: 40px 20px; margin: 0; }
-  h1 { font-size: 1.5rem; margin-bottom: 16px; }
-  .badge { display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px;
-           background: #1f2937; font-weight: 600; font-size: 0.95rem; margin-bottom: 8px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: #6b7280; transition: all 0.2s; }
-  .dot.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
-  .dot.off { background: #ef4444; }
-  .dot.pulse { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
-  .dot.linked { background: #3b82f6; box-shadow: 0 0 10px #3b82f6; }
-  #meta { color: #6b7280; font-size: 0.8rem; margin-bottom: 24px; min-height: 1.2em; }
-  button { width: 100%; max-width: 280px; padding: 16px; margin: 8px 0; font-size: 1.05rem; font-weight: 600;
-           border: none; border-radius: 12px; cursor: pointer; color: #fff; }
-  button:disabled { opacity: 0.35; cursor: not-allowed; }
-  .pwr { background: #2563eb; }
-  .pwr:active:enabled { background: #1d4ed8; }
-  .alt { background: #374151; }
-  .alt:active:enabled { background: #1f2937; }
-  .hard { background: #dc2626; }
-  .hard:active:enabled { background: #b91c1c; }
-  .link { background: #0f766e; }
-  #status { margin-top: 20px; color: #9ca3af; min-height: 1.5em; }
-  #note { color: #6b7280; font-size: 0.75rem; max-width: 340px; margin: 24px auto 0; line-height: 1.4; }
-  .opt { display: inline-flex; align-items: center; gap: 8px; color: #9ca3af; font-size: 0.85rem; margin: 4px 0 18px; }
-  .opt input[type=checkbox] { width: 18px; height: 18px; accent-color: #2563eb; }
-  .opt input[type=number] { width: 58px; padding: 4px 6px; border-radius: 8px; border: 1px solid #374151;
-                            background: #1f2937; color: #eee; font-size: 0.85rem; }
-  h2 { font-size: 1rem; margin: 28px 0 10px; color: #d1d5db; }
-  #log { list-style: none; padding: 0; max-width: 320px; margin: 0 auto; text-align: left;
-         font-size: 0.8rem; color: #9ca3af; }
-  #log li { padding: 5px 0; border-bottom: 1px solid #1f2937; display: flex; gap: 10px; }
-  #log .t { color: #6b7280; font-variant-numeric: tabular-nums; min-width: 82px; }
+  :root {
+    --bg: #0b0d10;
+    --card: #14181f;
+    --card-2: #1a2029;
+    --line: #232b36;
+    --txt: #e7eaee;
+    --muted: #8b96a5;
+    --dim: #5d6774;
+    --accent: #3b82f6;
+    --accent-2: #1d4ed8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 50% -10%, #131b27 0%, var(--bg) 55%);
+    color: var(--txt);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: max(18px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 460px; margin: 0 auto; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 18px; }
+  h1 { font-size: 1.15rem; margin: 0; letter-spacing: .2px; }
+  .sub { margin: 2px 0 0; color: var(--dim); font-size: .75rem; letter-spacing: .4px; text-transform: uppercase; }
+  .conn { display: flex; align-items: center; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); color: var(--muted);
+    font-size: .8rem; font-weight: 600; white-space: nowrap;
+  }
+  .pill .led { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: background .2s, box-shadow .2s; }
+  .pill.on .led { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .pill.on { color: var(--txt); }
+  .pill.warn .led { background: var(--warn); }
+
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  button:disabled { cursor: not-allowed; }
+
+  .ghost {
+    padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--card); color: var(--txt); font-size: .85rem; font-weight: 600;
+    transition: background .15s, border-color .15s;
+  }
+  .ghost:hover:not(:disabled) { background: var(--card-2); border-color: #2e3846; }
+  .ghost.primary { background: var(--accent); border-color: var(--accent); }
+  .ghost.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; margin-bottom: 14px;
+  }
+
+  .status-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .state { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .dot {
+    width: 46px; height: 46px; border-radius: 50%; background: #2b323c; flex: 0 0 auto;
+    transition: background .25s, box-shadow .25s;
+  }
+  .dot.on { background: var(--ok); box-shadow: 0 0 22px rgba(34,197,94,.45); }
+  .dot.off { background: var(--err); box-shadow: 0 0 18px rgba(239,68,68,.35); }
+  .dot.pulse { background: var(--warn); box-shadow: 0 0 18px rgba(245,158,11,.4); animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+  .state-label { font-size: 1.05rem; font-weight: 700; letter-spacing: .3px; }
+  .meta { color: var(--muted); font-size: .78rem; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .live { color: var(--muted); font-size: .8rem; text-align: right; max-width: 42%; word-break: break-word; }
+  .live.ok { color: var(--ok); }
+  .live.warn { color: var(--warn); }
+  .live.err { color: var(--err); }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    padding: 18px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line);
+    font-size: .85rem; font-weight: 600; color: var(--txt); position: relative;
+    transition: transform .1s, background .15s, border-color .15s, opacity .2s;
+  }
+  .btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .btn:hover:not(:disabled) { background: var(--card-2); border-color: #2e3846; }
+  .btn:active:not(:disabled) { transform: scale(.985); }
+  .btn:disabled { opacity: .35; }
+  .btn.pwr svg { color: #7fb2ff; }
+  .btn.off svg { color: #9aa6b5; }
+  .btn.press svg { color: #9aa6b5; }
+  .btn.hard svg { color: #ff8f8f; }
+  .btn.busy { opacity: .9; }
+  .btn.busy::after {
+    content: ""; position: absolute; top: 10px; right: 10px; width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+  .row + .row { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 12px; }
+  .row-title { font-size: .9rem; font-weight: 600; }
+  .row-sub { color: var(--dim); font-size: .74rem; margin-top: 2px; }
+
+  .switch { position: relative; display: inline-block; flex: 0 0 auto; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch span {
+    display: block; width: 50px; height: 30px; border-radius: 999px; background: #2a323d;
+    transition: background .2s; position: relative;
+  }
+  .switch span::after {
+    content: ""; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%;
+    background: #9aa6b5; transition: transform .2s, background .2s;
+  }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(20px); background: #fff; }
+  .switch input:disabled + span { opacity: .4; }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .stepper { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .stepper button {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line);
+    font-size: 1.1rem; color: var(--txt); line-height: 1;
+  }
+  .stepper button:hover:not(:disabled) { border-color: #3a4656; }
+  .stepper button:disabled { opacity: .35; }
+  .stepper input {
+    width: 58px; height: 34px; text-align: center; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card-2); color: var(--txt); font: inherit; font-size: .9rem;
+    font-variant-numeric: tabular-nums; -moz-appearance: textfield;
+  }
+  .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper input:disabled { opacity: .4; }
+
+  h2 { font-size: .82rem; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin: 2px 0 10px; display: flex; justify-content: space-between; }
+  h2 span { color: var(--dim); text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+  .log { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+  .log li { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: .82rem; }
+  .log li:last-child { border-bottom: 0; }
+  .log .t { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 76px; flex: 0 0 auto; }
+  .log .what { color: var(--muted); }
+  .log li.hl .what { color: var(--txt); font-weight: 600; }
+  .log li.boot { border-bottom: 0; padding: 10px 2px 4px; }
+  .log li.boot span { font-size: .7rem; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
+  .log .empty { color: var(--dim); justify-content: center; border: 0; padding: 18px 0; }
+
+  .hint { color: var(--dim); font-size: .72rem; line-height: 1.5; text-align: center; margin: 18px 6px 0; }
+  .hint b { color: var(--muted); }
 </style>
 </head>
 <body>
-  <h1>AORUS X7 v7 Power</h1>
-  <div class="badge"><span class="dot" id="dot"></span><span id="txt">Not connected</span></div>
-  <div id="meta"></div>
-  <label class="opt"><input type="checkbox" id="autoOn" disabled> Power up when AC is restored after
-    <input type="number" id="autoDelay" min="1" max="255" value="5" disabled> s</label>
-  <div></div>
+<main>
+  <header>
+    <div>
+      <h1>aorus-power</h1>
+      <p class="sub">ESP32-C3 · BLE</p>
+    </div>
+    <div class="conn">
+      <span class="pill" id="connPill"><span class="led"></span><span id="connTxt">Offline</span></span>
+      <button class="ghost primary" id="bConn">Connect</button>
+    </div>
+  </header>
 
-  <button class="link" id="bConn">Connect</button><br>
-  <button class="pwr" id="bOn" disabled>Power On</button><br>
-  <button class="pwr" id="bOff" disabled>Graceful Off</button><br>
-  <button class="alt" id="bPress" disabled>Raw Press (0.5s)</button><br>
-  <button class="hard" id="bHard" disabled>Force Shutdown</button>
+  <section class="card status-card">
+    <div class="state">
+      <div class="dot" id="dot"></div>
+      <div>
+        <div class="state-label" id="txt">Not connected</div>
+        <div class="meta" id="meta">—</div>
+      </div>
+    </div>
+    <div class="live" id="live" role="status" aria-live="polite">Ready</div>
+  </section>
 
-  <div id="status">Ready</div>
+  <section class="grid" aria-label="Actions">
+    <button class="btn pwr" id="bOn" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg>
+      Power On
+    </button>
+    <button class="btn off" id="bOff" disabled>
+      <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      Graceful Off
+    </button>
+    <button class="btn press" id="bPress" disabled>
+      <svg viewBox="0 0 24 24"><path d="M9 11V5.5a2 2 0 1 1 4 0V11"/><path d="M13 10.8V9a2 2 0 1 1 4 0v2"/><path d="M17 11.8V11a2 2 0 1 1 4 0v5a6 6 0 0 1-6 6h-2.4a6 6 0 0 1-4.3-1.8L4.6 16a2 2 0 0 1 2.8-2.8L9 15"/></svg>
+      Raw Press
+    </button>
+    <button class="btn hard" id="bHard" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 3 2.8 19h18.4L12 3z"/><path d="M12 9v4"/><path d="M12 16.5v.5"/></svg>
+      Force Off
+    </button>
+  </section>
 
-  <h2>History <span style="color:#4b5563;font-size:.75rem">(last 80, persisted)</span></h2>
-  <ul id="log"></ul>
-  <div id="note">
-    The OS asks for the device's BLE passkey the first time (and again only if
-    the bond is lost). Web Bluetooth needs Chrome/Edge (Android, Linux, macOS,
-    Windows) over HTTPS or localhost; on iOS use Bluefy. CLI:
-    <code>uv run --with bleak tools/aorus_ctl.py status</code>.
-  </div>
+  <section class="card" aria-label="Settings">
+    <div class="row">
+      <div>
+        <div class="row-title">Power up on restore</div>
+        <div class="row-sub">One press after the board cold-boots, if the laptop is off</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="autoOn" disabled>
+        <span></span>
+      </label>
+    </div>
+    <div class="row">
+      <div>
+        <div class="row-title">Delay</div>
+        <div class="row-sub">Seconds after power-up</div>
+      </div>
+      <div class="stepper">
+        <button id="decDelay" aria-label="Decrease delay" disabled>−</button>
+        <input id="autoDelay" type="number" inputmode="numeric" min="1" max="255" value="5" disabled aria-label="Delay in seconds">
+        <button id="incDelay" aria-label="Increase delay" disabled>+</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="History">
+    <h2>History <span>last 80 · persisted</span></h2>
+    <ul class="log" id="log"><li class="empty">No events yet</li></ul>
+  </section>
+
+  <p class="hint">
+    Pairing passkey <b>••••••</b> — asked once per device.<br>
+    Web Bluetooth: Chrome / Edge, or Bluefy on iOS.
+  </p>
+</main>
 
 <script>
-const SVC    = 'a0f50000-9b1f-4d5a-9d0e-6f2d0b1c0000';
-const STATUS = 'a0f50001-9b1f-4d5a-9d0e-6f2d0b1c0000';
-const RESULT = 'a0f50002-9b1f-4d5a-9d0e-6f2d0b1c0000';
-const INFO   = 'a0f50003-9b1f-4d5a-9d0e-6f2d0b1c0000';
-const CONFIG = 'a0f50005-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const SVC     = 'a0f50000-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const STATUS  = 'a0f50001-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const RESULT  = 'a0f50002-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const INFO    = 'a0f50003-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const CMD     = 'a0f50004-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const CONFIG  = 'a0f50005-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const HISTORY = 'a0f50006-9b1f-4d5a-9d0e-6f2d0b1c0000';
-const EVENT  = 'a0f50007-9b1f-4d5a-9d0e-6f2d0b1c0000';
-const CMD    = 'a0f50004-9b1f-4d5a-9d0e-6f2d0b1c0000';
+const EVENT   = 'a0f50007-9b1f-4d5a-9d0e-6f2d0b1c0000';
 
 const NAMES = ['unknown', 'off', 'on', 'pulsing'];
-const LABEL = { off: ['off', 'POWER: OFF'], on: ['on', 'POWER: ON'],
-                pulsing: ['pulse', 'LED PULSING (sleep / PWM)'] };
-const RESULTS = ['OK', 'Busy: press in progress or cooling down', 'Already on',
-                 'Not on', 'State not known yet', 'Bad command', 'Refusing: laptop not on'];
-
-const $ = id => document.getElementById(id);
-const STATES = ['unknown', 'off', 'on', 'pulsing'];
+const LOOK = {
+  on:      { cls: 'on',    text: 'POWER: ON' },
+  off:     { cls: 'off',   text: 'POWER: OFF' },
+  pulsing: { cls: 'pulse', text: 'PULSING (sleep)' },
+  unknown: { cls: '',      text: 'UNKNOWN' },
+};
+const RESULTS = ['OK', 'Busy: press in progress or cooling down', 'Already on', 'Not on',
+                 'State not known yet', 'Bad command', 'Refusing: laptop not on'];
 const RESET = ['unknown', 'power-on', 'external', 'software', 'panic', 'int-wdt',
                'task-wdt', 'wdt', 'deep-sleep', 'brownout', 'sdio'];
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Pairing is requested by the device right after connect; GATT ops can fail
+// with "insufficient authentication" until the user finishes the prompt.
+async function gattRetry(fn, tries = 4, ms = 600) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (e) { last = e; await sleep(ms); }
+  }
+  throw last;
+}
+
+let device = null;
+let cmdChr = null, configChr = null, infoChr = null;
+let connected = false, inflight = null;
+let state = 0, pressing = false;
+let events = [];
+let currentBoot = null;
+let infoTimer = null;
+
+/* ------------------------------------------------------------ rendering -- */
+function setPill(kind, text) {
+  const p = $('connPill');
+  p.className = 'pill' + (kind ? ' ' + kind : '');
+  $('connTxt').textContent = text;
+}
+
+function setLive(msg, kind) {
+  const el = $('live');
+  el.textContent = msg;
+  el.className = 'live' + (kind ? ' ' + kind : '');
+}
+
+function renderState() {
+  const l = LOOK[NAMES[state]] || LOOK.unknown;
+  $('dot').className = 'dot ' + l.cls;
+  $('txt').textContent = connected ? l.text : 'Not connected';
+  const dis = !connected || !!inflight || pressing;
+  $('bOn').disabled = dis || state === 2 || state === 0;
+  $('bOff').disabled = dis || state !== 2;
+  $('bPress').disabled = dis;
+  $('bHard').disabled = dis || !(state === 2 || state === 3);
+  if (!connected) {
+    $('bOn').disabled = $('bOff').disabled = $('bPress').disabled = $('bHard').disabled = true;
+  }
+}
+
+function renderMeta(up) {
+  const boot = events.length ? events[0].boot : null;
+  const bits = [];
+  if (up != null) bits.push('up ' + fmtSpan(up));
+  if (boot != null) bits.push('boot #' + boot);
+  $('meta').textContent = bits.length ? bits.join(' · ') : '—';
+}
+
+function fmtSpan(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+        m = Math.floor(s % 3600 / 60), sec = s % 60;
+  if (d) return d + 'd ' + h + 'h';
+  if (h) return h + 'h ' + m + 'm';
+  if (m) return m + 'm ' + sec + 's';
+  return sec + 's';
+}
 
 function eventLabel(type, arg) {
   switch (type) {
@@ -90,161 +328,273 @@ function eventLabel(type, arg) {
     case 1: return 'Press ' + (arg / 10).toFixed(1) + 's';
     case 2: return 'Hard hold ' + (arg / 10).toFixed(1) + 's';
     case 3: return 'Release';
-    case 4: return 'State → ' + (STATES[arg] || arg);
+    case 4: return 'State → ' + (NAMES[arg] || arg);
     case 5: return 'Auto power-up fired';
-    case 6: return 'Auto power-up skipped (' + (STATES[arg] || arg) + ')';
+    case 6: return 'Auto power-up skipped (' + (NAMES[arg] || arg) + ')';
     case 7: return 'Connected';
     case 8: return 'Disconnected';
     default: return 'Event ' + type;
   }
 }
 
-function addLog(ev) {
-  const li = document.createElement('li');
-  const t = document.createElement('span');
-  t.className = 't';
-  t.textContent = '#' + ev.boot + ' ' + Math.floor(ev.t / 60) + ':' + String(ev.t % 60).padStart(2, '0');
-  const d = document.createElement('span');
-  d.textContent = eventLabel(ev.type, ev.arg);
-  li.appendChild(t);
-  li.appendChild(d);
-  const log = $('log');
-  log.insertBefore(li, log.firstChild);
-  while (log.children.length > 25) log.removeChild(log.lastChild);
+function isHighlight(type) {
+  return type === 1 || type === 2 || type === 5;
 }
 
-async function loadHistory(hs) {
-  const dv = await hs.readValue();
-  const n = dv.getUint8(0);
-  $('log').innerHTML = '';
-  for (let i = n - 1; i >= 0; i--) {
-    const o = 2 + i * 6;
-    addLog({ boot: dv.getUint16(o, true), t: dv.getUint16(o + 2, true),
-             type: dv.getUint8(o + 4), arg: dv.getUint8(o + 5) });
+function renderLog() {
+  const log = $('log');
+  log.innerHTML = '';
+  if (!events.length) {
+    log.innerHTML = '<li class="empty">No events yet</li>';
+    return;
+  }
+  let boot = null;
+  for (const ev of events) {
+    if (ev.boot !== boot) {
+      boot = ev.boot;
+      const h = document.createElement('li');
+      h.className = 'boot';
+      const s = document.createElement('span');
+      s.textContent = 'boot #' + boot;
+      h.appendChild(s);
+      log.appendChild(h);
+    }
+    const li = document.createElement('li');
+    li.className = isHighlight(ev.type) ? 'hl' : '';
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = '#' + ev.boot + ' ' + Math.floor(ev.t / 60) + ':' + String(ev.t % 60).padStart(2, '0');
+    const w = document.createElement('span');
+    w.className = 'what';
+    w.textContent = eventLabel(ev.type, ev.arg);
+    li.appendChild(t);
+    li.appendChild(w);
+    log.appendChild(li);
   }
 }
-let device = null, cmdChr = null, configChr = null, busy = false;
 
-function fmt(s) {
-  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  return (d ? d + 'd ' : '') + h + 'h ' + m + 'm';
+function addEvent(ev) {
+  events.unshift(ev);
+  if (events.length > 80) events.pop();
+  renderLog();
+  renderMeta(null);
 }
 
-function render(state, press) {
-  const l = LABEL[NAMES[state]] || ['', 'UNKNOWN'];
-  $('dot').className = 'dot ' + l[0];
-  $('txt').textContent = l[1];
-  const dis = busy || press || !cmdChr;
-  $('bOn').disabled = dis || state === 2 || state === 0;
-  $('bOff').disabled = dis || state !== 2;
-  $('bPress').disabled = dis;
-  $('bHard').disabled = dis || !(state === 2 || state === 3);
-}
-
+/* ------------------------------------------------------------- protocol -- */
 async function connect() {
+  if (connected && device && device.gatt.connected) {
+    device.gatt.disconnect();
+    return;
+  }
+  setLive('Connecting… (accept the pairing prompt)');
+  $('bConn').disabled = true;
+
+  let dev = null;
+  if (navigator.bluetooth.getDevices) {
+    try {
+      const granted = await navigator.bluetooth.getDevices();
+      dev = granted.find(d => (d.name || '').startsWith('aorus-power')) || null;
+    } catch (e) { /* ignore */ }
+  }
+
+  if (dev) {
+    try {
+      await connectDevice(dev);
+      return;
+    } catch (e) {
+      try { dev.gatt.disconnect(); } catch (e2) { /* ignore */ }
+      // stale grant: fall through and let the user pick again
+    }
+  }
+
   try {
-    device = await navigator.bluetooth.requestDevice({
+    const chosen = await navigator.bluetooth.requestDevice({
       filters: [{ services: [SVC] }, { namePrefix: 'aorus-power' }],
       optionalServices: [SVC],
     });
-    device.addEventListener('gattserverdisconnected', () => {
-      cmdChr = null;
-      configChr = null;
-      $('autoOn').disabled = true;
-      $('autoDelay').disabled = true;
-      $('bConn').textContent = 'Connect';
-      $('dot').className = 'dot linked';
-      $('txt').textContent = 'Disconnected';
-      $('meta').textContent = '';
-      render(0, true);
-    });
+    await connectDevice(chosen);
+  } catch (err) {
+    failConnect(err);
+  }
+}
+
+function failConnect(err) {
+  connected = false;
+  setPill('', 'Offline');
+  setLive(friendlyError(err), 'err');
+  $('bConn').textContent = 'Connect';
+  $('bConn').classList.add('primary');
+  $('bConn').disabled = false;
+  try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch (e) { /* ignore */ }
+  renderState();
+}
+
+async function connectDevice(dev) {
+  device = dev;
+  device.addEventListener('gattserverdisconnected', onDisconnect);
 
     const server = await device.gatt.connect();
-    const svc = await server.getPrimaryService(SVC);
+    const svc = await gattRetry(() => server.getPrimaryService(SVC));
 
-    const status = await svc.getCharacteristic(STATUS);
-    await status.startNotifications();
-    status.addEventListener('characteristicvaluechanged', e => {
+    const statusChr = await gattRetry(() => svc.getCharacteristic(STATUS));
+    await gattRetry(() => statusChr.startNotifications());
+    statusChr.addEventListener('characteristicvaluechanged', e => {
       const v = e.target.value;
-      render(v.getUint8(0), v.getUint8(1) !== 0);
+      state = v.getUint8(0);
+      pressing = v.getUint8(1) !== 0;
+      renderState();
     });
 
-    const result = await svc.getCharacteristic(RESULT);
-    await result.startNotifications();
-    result.addEventListener('characteristicvaluechanged', e => {
+    const resultChr = await gattRetry(() => svc.getCharacteristic(RESULT));
+    await gattRetry(() => resultChr.startNotifications());
+    resultChr.addEventListener('characteristicvaluechanged', e => {
       const code = e.target.value.getUint8(0);
-      $('status').textContent = RESULTS[code] || ('Result ' + code);
-      setTimeout(refreshInfo, 900);
+      finishCommand(code === 0 ? 'ok' : 'warn', RESULTS[code] || ('Result ' + code));
     });
 
+    infoChr = null;
     try {
-      configChr = await svc.getCharacteristic(CONFIG);
-      const cfg = await configChr.readValue();
-      $('autoOn').checked = (cfg.getUint8(0) & 1) !== 0;
-      if (cfg.byteLength >= 2) $('autoDelay').value = cfg.getUint8(1);
-      $('autoOn').disabled = false;
-      $('autoDelay').disabled = false;
-    } catch (e) {
-      // older firmware without the config characteristic: keep going
-      configChr = null;
-      $('autoOn').disabled = true;
-      $('autoDelay').disabled = true;
-    }
+      infoChr = await gattRetry(() => svc.getCharacteristic(INFO));
+      await refreshInfo();
+    } catch (e) { /* ignore */ }
+
+    configChr = null;
+    try {
+      configChr = await gattRetry(() => svc.getCharacteristic(CONFIG));
+      await readConfig();
+    } catch (e) { /* older firmware */ }
 
     try {
-      const hs = await svc.getCharacteristic(HISTORY);
-      await loadHistory(hs);
-      const evChr = await svc.getCharacteristic(EVENT);
+      const histChr = await gattRetry(() => svc.getCharacteristic(HISTORY));
+      const dv = await histChr.readValue();
+      events = [];
+      const n = dv.getUint8(0);
+      for (let i = n - 1; i >= 0; i--) {
+        const o = 2 + i * 6;
+        events.push({
+          boot: dv.getUint16(o, true), t: dv.getUint16(o + 2, true),
+          type: dv.getUint8(o + 4), arg: dv.getUint8(o + 5),
+        });
+      }
+      const evChr = await gattRetry(() => svc.getCharacteristic(EVENT));
       await evChr.startNotifications();
       evChr.addEventListener('characteristicvaluechanged', e => {
         const v = e.target.value;
-        addLog({ boot: v.getUint16(0, true), t: v.getUint16(2, true),
-                 type: v.getUint8(4), arg: v.getUint8(5) });
+        addEvent({
+          boot: v.getUint16(0, true), t: v.getUint16(2, true),
+          type: v.getUint8(4), arg: v.getUint8(5),
+        });
+        refreshInfo();
       });
-    } catch (e) {
-      // older firmware without the history characteristics
-    }
+      renderLog();
+    } catch (e) { /* older firmware */ }
 
-    cmdChr = await svc.getCharacteristic(CMD);
-    $('bConn').textContent = 'Reconnect';
-    $('status').textContent = 'Connected';
-    await refreshInfo();
-    try {
-      const st = await status.readValue();
-      render(st.getUint8(0), st.getUint8(1) !== 0);
-    } catch (e) {
-      $('status').textContent = 'Pair with the device passkey to read status';
-    }
-  } catch (e) {
-    $('status').textContent = 'Connection error: ' + (e.message || e) +
-      ' — if it is a pairing error, enter the device passkey';
-  }
+    cmdChr = await gattRetry(() => svc.getCharacteristic(CMD));
+
+    const st = await gattRetry(() => statusChr.readValue());
+    state = st.getUint8(0);
+    pressing = st.getUint8(1) !== 0;
+
+    connected = true;
+    setPill('on', 'Connected');
+    $('bConn').textContent = 'Disconnect';
+    $('bConn').classList.remove('primary');
+    $('bConn').disabled = false;
+    setLive('Connected', 'ok');
+    renderState();
+    renderMeta(null);
+    startInfoTimer();
+}
+
+function friendlyError(err) {
+  const m = (err && err.message) || String(err);
+  if (/cancel/i.test(m)) return 'Cancelled';
+  if (/not found|no device/i.test(m)) return 'Device not found — is it in range and idle?';
+  if (/auth|pair/i.test(m)) return 'Pairing failed — enter the passkey when asked';
+  return m;
+}
+
+function onDisconnect() {
+  connected = false;
+  cmdChr = configChr = infoChr = null;
+  stopInfoTimer();
+  setPill('', 'Offline');
+  setLive('Disconnected', 'warn');
+  $('bConn').textContent = 'Reconnect';
+  $('bConn').classList.add('primary');
+  $('autoOn').disabled = true;
+  $('autoDelay').disabled = true;
+  $('decDelay').disabled = true;
+  $('incDelay').disabled = true;
+  renderState();
 }
 
 async function refreshInfo() {
+  if (!infoChr) return;
   try {
-    const server = device && device.gatt.connected ? device.gatt : null;
-    if (!server) return;
-    const svc = await server.getPrimaryService(SVC);
-    const ch = await svc.getCharacteristic(INFO);
-    const v = await ch.readValue();
-    $('meta').textContent = 'up ' + fmt(v.getUint32(0, true));
+    const v = await infoChr.readValue();
+    renderMeta(v.getUint32(0, true));
   } catch (e) { /* ignore */ }
 }
 
-async function send(cmd) {
-  if (!cmdChr) return;
-  busy = true;
+function startInfoTimer() {
+  stopInfoTimer();
+  infoTimer = setInterval(refreshInfo, 5000);
+}
+function stopInfoTimer() {
+  if (infoTimer) clearInterval(infoTimer);
+  infoTimer = null;
+}
+
+/* -------------------------------------------------------------- actions -- */
+function setBusy(btn) {
+  inflight = btn;
+  if (btn) btn.classList.add('busy');
+  renderState();
+}
+
+function finishCommand(kind, text) {
+  if (inflight) inflight.classList.remove('busy');
+  inflight = null;
+  setLive(text, kind);
+  renderState();
+  refreshInfo();
+}
+
+async function send(cmd, btn) {
+  if (!cmdChr || inflight) return;
+  setBusy(btn);
+  setLive('Sending…');
+  const guard = setTimeout(() => {
+    if (inflight === btn) finishCommand('err', 'No response');
+  }, 4000);
   try {
     await cmdChr.writeValue(new Uint8Array([cmd]));
   } catch (e) {
-    $('status').textContent = 'Write failed: ' + (e.message || e);
+    clearTimeout(guard);
+    finishCommand('err', friendlyError(e));
+    return;
   }
-  busy = false;
-  setTimeout(refreshInfo, 1200);
 }
 
-async function saveAutoConfig() {
+/* --------------------------------------------------------------- config -- */
+async function readConfig() {
+  const cfg = await configChr.readValue();
+  $('autoOn').checked = (cfg.getUint8(0) & 1) !== 0;
+  if (cfg.byteLength >= 2) $('autoDelay').value = cfg.getUint8(1);
+  $('autoOn').disabled = false;
+  $('autoDelay').disabled = false;
+  $('decDelay').disabled = false;
+  $('incDelay').disabled = false;
+}
+
+let saveTimer = null;
+function queueSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveConfig, 400);
+}
+
+async function saveConfig() {
   if (!configChr) return;
   let secs = parseInt($('autoDelay').value, 10);
   if (!Number.isFinite(secs) || secs < 1) secs = 1;
@@ -253,26 +603,38 @@ async function saveAutoConfig() {
   const on = $('autoOn').checked;
   try {
     await configChr.writeValue(new Uint8Array([on ? 1 : 0, secs]));
-    $('status').textContent = on
-      ? `Auto power-on enabled (${secs} s after power-up)`
-      : 'Auto power-on disabled';
+    setLive(on ? 'Auto power-up on (' + secs + ' s)' : 'Auto power-up off', 'ok');
   } catch (e) {
-    $('status').textContent = 'Could not save setting: ' + (e.message || e);
+    setLive('Could not save: ' + friendlyError(e), 'err');
   }
 }
 
-$('autoOn').onchange = saveAutoConfig;
-$('autoDelay').onchange = saveAutoConfig;
-
+/* ---------------------------------------------------------------- wiring -- */
 $('bConn').onclick = connect;
-$('bOn').onclick = () => send(1);
-$('bOff').onclick = () => send(2);
-$('bPress').onclick = () => send(0);
+$('bOn').onclick = () => send(1, $('bOn'));
+$('bOff').onclick = () => send(2, $('bOff'));
+$('bPress').onclick = () => send(0, $('bPress'));
 $('bHard').onclick = () => {
-  if (confirm('Force hard shutdown (6s hold)?')) send(3);
+  if (confirm('Force hard shutdown? Holds the power button for 6 seconds.')) send(3, $('bHard'));
+};
+$('autoOn').onchange = queueSave;
+$('autoDelay').onchange = queueSave;
+$('decDelay').onclick = () => {
+  $('autoDelay').value = Math.max(1, (parseInt($('autoDelay').value, 10) || 1) - 1);
+  queueSave();
+};
+$('incDelay').onclick = () => {
+  $('autoDelay').value = Math.min(255, (parseInt($('autoDelay').value, 10) || 1) + 1);
+  queueSave();
 };
 
-setInterval(() => { if (cmdChr) refreshInfo(); }, 5000);
+if (!('bluetooth' in navigator)) {
+  setLive('Web Bluetooth not available here', 'err');
+  $('bConn').disabled = true;
+} else {
+  setPill('', 'Offline');
+}
+renderState();
 </script>
 </body>
 </html>
