@@ -330,6 +330,9 @@ const BOOTS   = 'a0f50009-9b1f-4d5a-9d0e-6f2d0b1c0000';
 const CMD_PRESS = 0, CMD_ON = 1, CMD_OFF = 2, CMD_HARD = 3, CMD_CLEAR = 4, CMD_SET_TIME = 5;
 const HOLD_MS = 1200;
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
+// After a power-up press the board turns Bluetooth off while the laptop starts
+// (the shared 3.3 V rail cannot carry both); it comes back after ~45 s.
+const POWERUP_GAP_MS = 48000;
 
 const NAMES = ['unknown', 'off', 'on', 'pulsing'];
 const LOOK = {
@@ -370,6 +373,7 @@ let info = null;               // { uptime, at, boot, fw, pending, bonds, stateF
 let cfgFlags = 0;
 let infoTimer = null;
 let userDisconnect = false, reconnectTry = 0, reconnectTimer = null;
+let sentCmd = null, sentState = 0, radioGapUntil = 0;
 
 /* ------------------------------------------------------------ rendering -- */
 function setPill(kind, text) {
@@ -574,6 +578,7 @@ function eventLabel(type, arg) {
     case 10: return arg ? 'Auto power-up on, ' + arg + ' s' : 'Settings changed';
     case 11: return arg ? 'Pairing timed out' : 'Pairing failed';
     case 12: return arg ? 'Radio on (−' + arg + ' dBm)' : 'Radio disabled (test build)';
+    case 13: return 'Bluetooth off, 10 MHz for ' + arg + ' s (laptop power-up)';
     default: return 'Event ' + type;
   }
 }
@@ -826,6 +831,24 @@ function onDisconnect() {
 
 // Unexpected drop (range, laptop lid, board reboot): retry with backoff.
 function scheduleReconnect() {
+  const gap = radioGapUntil - Date.now();
+  if (device && gap > 0) {      // expected silence: one attempt when the board is back
+    setPill('warn', 'Laptop starting');
+    setLive('Bluetooth paused while the laptop starts — back in ~' + Math.ceil(gap / 1000) + ' s', 'warn');
+    setConnButton('Stop', false);
+    reconnectTry = 0;
+    reconnectTimer = setTimeout(async () => {
+      reconnectTimer = null;
+      radioGapUntil = 0;
+      try { await connectDevice(device); }
+      catch (e) {
+        if (e && e.layout) return failConnect(e);
+        try { device.gatt.disconnect(); } catch (e2) { /* ignore */ }
+        scheduleReconnect();
+      }
+    }, gap);
+    return;
+  }
   if (!device || document.hidden) {
     setPill('', 'Offline');
     setLive('Connection lost', 'warn');
@@ -911,6 +934,11 @@ function setBusy(btn) {
 let guardTimer = null;
 function finishCommand(kind, text) {
   clearTimeout(guardTimer);
+  if (kind === 'ok' && sentState === 1 && (sentCmd === CMD_ON || sentCmd === CMD_PRESS)) {
+    radioGapUntil = Date.now() + POWERUP_GAP_MS;
+    text = 'Pressed — Bluetooth pauses ~45 s while the laptop starts';
+  }
+  sentCmd = null;
   if (inflight) inflight.classList.remove('busy');
   inflight = null;
   setLive(text, kind);
@@ -920,6 +948,8 @@ function finishCommand(kind, text) {
 
 async function send(cmd, btn) {
   if (!cmdChr || inflight) return;
+  sentCmd = cmd;
+  sentState = state;
   setBusy(btn);
   setLive('Sending…');
   clearTimeout(guardTimer);
