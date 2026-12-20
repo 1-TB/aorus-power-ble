@@ -360,7 +360,7 @@ async function gattRetry(fn, tries = 4, ms = 600) {
 }
 
 let device = null;
-let cmdChr = null, configChr = null, infoChr = null;
+let cmdChr = null, configChr = null, infoChr = null, statChr = null, resChr = null;
 let connected = false, inflight = null;
 let state = 0, pressing = false;
 let events = [];               // newest first
@@ -701,6 +701,24 @@ function failConnect(err) {
   renderState();
 }
 
+function applyStatus(v) {
+  const s = v.getUint8(0), p = v.getUint8(1) !== 0;
+  if (s === state && p === pressing) return;
+  state = s;
+  pressing = p;
+  renderState();
+}
+
+function showResult(code) {
+  finishCommand(code === 0 ? 'ok' : 'warn', RESULTS[code] || ('Result ' + code));
+}
+
+// Status by reading, for when a notification goes missing.
+async function pollStatus() {
+  if (!connected || !statChr) return;
+  try { applyStatus(await statChr.readValue()); } catch (e) { /* next tick */ }
+}
+
 async function connectDevice(dev) {
   device = dev;
   device.removeEventListener('gattserverdisconnected', onDisconnect);
@@ -710,20 +728,7 @@ async function connectDevice(dev) {
   const svc = await gattRetry(() => server.getPrimaryService(SVC));
 
   const statusChr = await gattRetry(() => svc.getCharacteristic(STATUS));
-  await gattRetry(() => statusChr.startNotifications());
-  statusChr.oncharacteristicvaluechanged = e => {
-    const v = e.target.value;
-    state = v.getUint8(0);
-    pressing = v.getUint8(1) !== 0;
-    renderState();
-  };
-
   const resultChr = await gattRetry(() => svc.getCharacteristic(RESULT));
-  await gattRetry(() => resultChr.startNotifications());
-  resultChr.oncharacteristicvaluechanged = e => {
-    const code = e.target.value.getUint8(0);
-    finishCommand(code === 0 ? 'ok' : 'warn', RESULTS[code] || ('Result ' + code));
-  };
 
   // Read everything first and check its shape before writing anything: a phone
   // with a stale attribute cache would otherwise read and write the wrong
@@ -763,6 +768,16 @@ async function connectDevice(dev) {
   await gattRetry(() => cmdChr.writeValue(new Uint8Array([CMD_SET_TIME, nowS & 255, (nowS >> 8) & 255,
                                                          (nowS >> 16) & 255, (nowS >>> 24) & 255])));
   refreshInfo();
+
+  // Subscribe only now: the reads above required the encrypted, bonded link.
+  // Subscribing before encryption can be undone when the board restores the
+  // bond's saved subscriptions, and then no updates arrive.
+  await gattRetry(() => statusChr.startNotifications());
+  statusChr.oncharacteristicvaluechanged = e => applyStatus(e.target.value);
+  await gattRetry(() => resultChr.startNotifications());
+  resultChr.oncharacteristicvaluechanged = e => showResult(e.target.value.getUint8(0));
+  statChr = statusChr;
+  resChr = resultChr;
 
   const evChr = await gattRetry(() => svc.getCharacteristic(EVENT));
   await gattRetry(() => evChr.startNotifications());
@@ -809,7 +824,7 @@ function friendlyError(err) {
 function onDisconnect() {
   const wasConnected = connected;
   connected = false;
-  cmdChr = configChr = infoChr = null;
+  cmdChr = configChr = infoChr = statChr = resChr = null;
   if (inflight) { inflight.classList.remove('busy'); inflight = null; }
   stopInfoTimer();
   setConfigEnabled(false);
@@ -878,7 +893,11 @@ async function refreshInfo() {
 
 function startInfoTimer() {
   stopInfoTimer();
-  infoTimer = setInterval(() => { refreshInfo(); }, 10000);
+  let tick = 0;
+  infoTimer = setInterval(() => {
+    pollStatus();
+    if (++tick % 5 === 0) refreshInfo();
+  }, 2000);
 }
 function stopInfoTimer() {
   if (infoTimer) clearInterval(infoTimer);
@@ -923,7 +942,18 @@ async function send(cmd, btn) {
   setBusy(btn);
   setLive('Sending…');
   clearTimeout(guardTimer);
-  guardTimer = setTimeout(() => { if (inflight === btn) finishCommand('err', 'No response'); }, 4000);
+  // No result notification within 1.5 s: read the result and status instead.
+  guardTimer = setTimeout(async () => {
+    if (inflight !== btn) return;
+    try {
+      const r = await gattRetry(() => resChr.readValue(), 2, 300);
+      if (inflight !== btn) return;
+      await pollStatus();
+      showResult(r.getUint8(0));
+    } catch (e) {
+      if (inflight === btn) finishCommand('err', 'No response');
+    }
+  }, 1500);
   try {
     await cmdChr.writeValue(new Uint8Array([cmd]));
   } catch (e) {
