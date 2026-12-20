@@ -573,6 +573,7 @@ function eventLabel(type, arg) {
     case 9: return 'Log cleared';
     case 10: return arg ? 'Auto power-up on, ' + arg + ' s' : 'Settings changed';
     case 11: return arg ? 'Pairing timed out' : 'Pairing failed';
+    case 12: return arg ? 'Radio on (−' + arg + ' dBm)' : 'Radio disabled (test build)';
     default: return 'Event ' + type;
   }
 }
